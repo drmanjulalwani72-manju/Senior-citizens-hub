@@ -1,15 +1,24 @@
 import { useState } from 'react';
-import { CheckCircle2, Download, LogOut, Trash2 } from 'lucide-react';
+import { CheckCircle2, CreditCard, Download, LogOut, Trash2 } from 'lucide-react';
 import { useAccessibility } from '../../context/AccessibilityContext';
-import type { LivingArrangement, SeniorDataset, SeniorProfile, TextSize, UserRole } from '../../types/care';
+import type {
+  LivingArrangement,
+  MembershipPlanKey,
+  SeniorDataset,
+  SeniorProfile,
+  TextSize,
+  UserRole,
+} from '../../types/care';
 import { DateOfBirthInput } from '../DateOfBirthInput';
 
 interface SettingsPanelProps {
   role: UserRole;
   displayName: string;
   email: string;
+  membershipPlan?: MembershipPlanKey;
   dataset: SeniorDataset;
   isDemo: boolean;
+  getIdToken?: () => Promise<string | null>;
   onSaveProfile?: (
     input: Omit<SeniorProfile, 'seniorId' | 'ownerUid' | 'createdAt' | 'updatedAt'>
   ) => Promise<void>;
@@ -17,6 +26,7 @@ interface SettingsPanelProps {
     easyMode?: boolean;
     textSize?: TextSize;
     highContrast?: boolean;
+    membershipPlan?: MembershipPlanKey;
   }) => Promise<void>;
   onRequestAccountDeletion?: () => Promise<void>;
   onSignOut: () => void;
@@ -26,8 +36,10 @@ export function SettingsPanel({
   role,
   displayName,
   email,
+  membershipPlan = 'basic',
   dataset,
   isDemo,
+  getIdToken,
   onSaveProfile,
   onSyncPreferences,
   onRequestAccountDeletion,
@@ -51,9 +63,13 @@ export function SettingsPanel({
   const [secondaryContactPhone, setSecondaryContactPhone] = useState(p?.secondaryContactPhone || '');
   const [preferredHospital, setPreferredHospital] = useState(p?.preferredHospital || '');
   const [treatingPhysician, setTreatingPhysician] = useState(p?.treatingPhysician || '');
+  const [fluidRestricted, setFluidRestricted] = useState(Boolean(p?.fluidRestricted));
 
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [activePlan, setActivePlan] = useState<MembershipPlanKey>(membershipPlan);
+  const [billingNote, setBillingNote] = useState<string | null>(null);
+  const [billingBusy, setBillingBusy] = useState(false);
   const [deletionConfirm, setDeletionConfirm] = useState(false);
   const [deletionSubmitted, setDeletionSubmitted] = useState(false);
 
@@ -79,10 +95,54 @@ export function SettingsPanel({
         preferredHospital: preferredHospital.trim() || undefined,
         treatingPhysician: treatingPhysician.trim() || undefined,
         hydrationTargetMl: p?.hydrationTargetMl || 2000,
+        fluidRestricted,
       });
       setSavedMsg('Profile and emergency contacts saved.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSelectPlan = async (planKey: MembershipPlanKey) => {
+    setBillingNote(null);
+    if (planKey === 'basic') {
+      setActivePlan('basic');
+      await onSyncPreferences?.({ membershipPlan: 'basic' });
+      setBillingNote('Basic (Free) plan is active.');
+      return;
+    }
+    if (isDemo) {
+      setBillingNote('Live Razorpay test checkout is disabled in Demo Mode. Sign in with Google to test.');
+      return;
+    }
+    setBillingBusy(true);
+    try {
+      const token = getIdToken ? await getIdToken() : null;
+      const res = await fetch('/api/payments/razorpay-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ planKey }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBillingNote(data.message || 'Could not start Razorpay test checkout.');
+        return;
+      }
+      if (!data.configured) {
+        setBillingNote(
+          data.message ||
+            'Razorpay test keys are not configured on this server yet. Emergency contacts and personal health records remain fully available on Basic.'
+        );
+        return;
+      }
+      setBillingNote(`Razorpay Test Order created (${data.orderId}) for ₹${data.amount / 100}/month.`);
+    } catch {
+      setBillingNote('Could not reach payment service. Personal records and Emergency 112 remain available.');
+    } finally {
+      setBillingBusy(false);
     }
   };
 
@@ -330,6 +390,17 @@ export function SettingsPanel({
                 className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
               />
             </div>
+            <label className="sm:col-span-2 flex items-center gap-3 p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={fluidRestricted}
+                onChange={(e) => setFluidRestricted(e.target.checked)}
+                className="w-5 h-5 accent-[#6A1B9A]"
+              />
+              <span className="text-sm text-[#1F1B24]">
+                My doctor has advised a fluid limit (hides general daily water target in Wellness)
+              </span>
+            </label>
           </div>
 
           <button
@@ -341,6 +412,61 @@ export function SettingsPanel({
           </button>
         </form>
       )}
+
+      {/* Membership Plans (Configurable + Razorpay Test Mode ready) */}
+      <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <CreditCard className="w-5 h-5 text-[#6A1B9A]" />
+          <h2 className="font-display text-xl font-bold text-[#1F1B24]">Membership Plans</h2>
+        </div>
+        <p className="text-sm text-[#5B5366]">
+          Essential Emergency 112 calling and access to your personal medical records always stay free and accessible.
+        </p>
+
+        {billingNote && (
+          <div className="p-3.5 rounded-xl bg-[#F7F2FC] border border-[#6A1B9A]/25 text-sm text-[#1F1B24]">
+            {billingNote}
+          </div>
+        )}
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {(
+            [
+              { key: 'basic' as const, name: 'Basic', price: 'Free', desc: '1 senior · 1 family · core care' },
+              { key: 'care_plus' as const, name: 'Care Plus', price: '₹299/mo', desc: 'More family · charts · files' },
+              { key: 'care_premium' as const, name: 'Care Premium', price: '₹599/mo', desc: 'AI report & monthly summaries' },
+              { key: 'family_care' as const, name: 'Family Care', price: '₹999/mo', desc: 'Up to 4 linked seniors' },
+            ] as const
+          ).map((plan) => (
+            <div
+              key={plan.key}
+              className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
+                activePlan === plan.key
+                  ? 'border-[#6A1B9A] bg-[#F7F2FC]'
+                  : 'border-[#E5DFEC] bg-[#FAF9F6]'
+              }`}
+            >
+              <div>
+                <p className="font-display font-bold text-base text-[#1F1B24]">{plan.name}</p>
+                <p className="font-mono-num text-lg font-bold text-[#6A1B9A]">{plan.price}</p>
+                <p className="text-xs text-[#5B5366] mt-1">{plan.desc}</p>
+              </div>
+              <button
+                type="button"
+                disabled={billingBusy}
+                onClick={() => handleSelectPlan(plan.key)}
+                className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold ${
+                  activePlan === plan.key
+                    ? 'bg-[#00897B] text-white'
+                    : 'bg-white border border-[#E5DFEC] text-[#1F1B24]'
+                }`}
+              >
+                {activePlan === plan.key ? 'Current Plan' : plan.key === 'basic' ? 'Switch to Free' : 'Test Checkout'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* Account & Privacy Actions */}
       <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6 space-y-4">

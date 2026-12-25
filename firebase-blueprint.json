@@ -15,6 +15,7 @@
         "highContrast": { "type": "boolean" },
         "onboardingCompleted": { "type": "boolean" },
         "accountStatus": { "type": "string", "enum": ["active", "deletion_requested"] },
+        "membershipPlan": { "type": "string", "enum": ["free", "senior_care_plus", "family_connect", "annual_family"] },
         "consentAcceptedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
@@ -51,6 +52,7 @@
         "treatingPhysician": { "type": "string", "maxLength": 160 },
         "emergencyAddress": { "type": "string", "maxLength": 300 },
         "hydrationTargetMl": { "type": "number" },
+        "fluidRestricted": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -253,6 +255,115 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["seniorId", "senderUid", "senderName", "senderRole", "messageType", "text", "createdAt"]
+    },
+    "MedicalDocument": {
+      "title": "Medical Document",
+      "description": "Metadata and private storage link for an uploaded prescription, lab report, or discharge summary.",
+      "type": "object",
+      "properties": {
+        "seniorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "examDate": { "type": "string", "maxLength": 20 },
+        "doctorOrHospital": { "type": "string", "maxLength": 140 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "fileType": { "type": "string", "maxLength": 80 },
+        "fileSizeBytes": { "type": "number" },
+        "storagePath": { "type": "string", "maxLength": 300 },
+        "downloadUrl": { "type": "string", "maxLength": 800 },
+        "extractedText": { "type": "string", "maxLength": 3000 },
+        "aiExplanation": { "type": "string", "maxLength": 2000 },
+        "uploadedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seniorId", "title", "category", "uploadedByUid", "uploadedByName", "createdAt", "updatedAt"]
+    },
+    "ChronicConditionRecord": {
+      "title": "Chronic Condition Record",
+      "description": "Clinician-diagnosed chronic health condition and monitoring notes.",
+      "type": "object",
+      "properties": {
+        "seniorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "conditionName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "diagnosedDate": { "type": "string", "maxLength": 20 },
+        "treatingDoctor": { "type": "string", "maxLength": 120 },
+        "monitoringNotes": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Active", "Managed", "Resolved"] },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seniorId", "conditionName", "status", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "PreventiveExamRecord": {
+      "title": "Preventive Exam Record",
+      "description": "Preventive screening and vaccination schedule entry.",
+      "type": "object",
+      "properties": {
+        "seniorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "examCategory": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "lastExamDate": { "type": "string", "maxLength": 20 },
+        "nextExamDate": { "type": "string", "maxLength": 20 },
+        "doctorNotes": { "type": "string", "maxLength": 240 },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seniorId", "examCategory", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "WellnessLog": {
+      "title": "Daily Wellness Log",
+      "description": "Meal, water intake, physical activity, or sleep diary entry.",
+      "type": "object",
+      "properties": {
+        "seniorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "logType": { "type": "string", "enum": ["nutrition", "hydration", "activity", "sleep"] },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "numericValue": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 20 },
+        "quality": { "type": "string", "maxLength": 40 },
+        "discomfortReported": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seniorId", "logType", "dateKey", "title", "recordedByUid", "createdAt"]
+    },
+    "PrivateJournalEntry": {
+      "title": "Senior Private Journal Entry",
+      "description": "Strictly private reflection entry visible only to the senior citizen.",
+      "type": "object",
+      "properties": {
+        "seniorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "moodLabel": { "type": "string", "maxLength": 40 },
+        "gratitudeNote": { "type": "string", "maxLength": 300 },
+        "entryText": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seniorId", "dateKey", "entryText", "createdAt"]
+    },
+    "MedicalExpense": {
+      "title": "Medical Expense",
+      "description": "Healthcare expenditure record in INR with reimbursement tracking.",
+      "type": "object",
+      "properties": {
+        "seniorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "expenseDate": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 60 },
+        "amountInr": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "UPI", "Card", "Insurance", "Bank Transfer"] },
+        "paidBy": { "type": "string", "enum": ["Self", "Family Member", "Insurance"] },
+        "reimbursementStatus": { "type": "string", "enum": ["Not Claimed", "Pending", "Reimbursed"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seniorId", "expenseDate", "category", "amountInr", "paymentMethod", "paidBy", "reimbursementStatus", "recordedByUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -303,6 +414,30 @@
     "/senior_profiles/{seniorId}/family_messages/{messageId}": {
       "schema": { "$ref": "#/entities/FamilyMessage" },
       "description": "Private messages and telephone call requests."
+    },
+    "/senior_profiles/{seniorId}/medical_documents/{docId}": {
+      "schema": { "$ref": "#/entities/MedicalDocument" },
+      "description": "Uploaded prescriptions, lab reports, and discharge summaries."
+    },
+    "/senior_profiles/{seniorId}/health_conditions/{conditionId}": {
+      "schema": { "$ref": "#/entities/ChronicConditionRecord" },
+      "description": "Clinician-diagnosed chronic health conditions."
+    },
+    "/senior_profiles/{seniorId}/preventive_calendar/{examId}": {
+      "schema": { "$ref": "#/entities/PreventiveExamRecord" },
+      "description": "Preventive health exams and screening due dates."
+    },
+    "/senior_profiles/{seniorId}/wellness_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WellnessLog" },
+      "description": "Daily nutrition, hydration, activity, and sleep logs."
+    },
+    "/senior_profiles/{seniorId}/private_journal/{entryId}": {
+      "schema": { "$ref": "#/entities/PrivateJournalEntry" },
+      "description": "Strictly senior-owner-only personal reflections journal."
+    },
+    "/senior_profiles/{seniorId}/medical_expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/MedicalExpense" },
+      "description": "Healthcare expenditure and reimbursement records in INR."
     }
   }
 }

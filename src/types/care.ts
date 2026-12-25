@@ -1,6 +1,7 @@
 export type UserRole = 'senior' | 'family';
 export type TextSize = 'normal' | 'large' | 'xlarge';
 export type AccessLevel = 'view' | 'edit';
+export type MembershipPlanKey = 'basic' | 'care_plus' | 'care_premium' | 'family_care';
 
 export interface FamilyPermissions {
   profile: boolean;
@@ -10,6 +11,9 @@ export interface FamilyPermissions {
   checkins: boolean;
   emergency: boolean;
   eyeHealth: boolean;
+  documents?: boolean;
+  expenses?: boolean;
+  reports?: boolean;
 }
 
 export const DEFAULT_FAMILY_PERMISSIONS: FamilyPermissions = {
@@ -20,6 +24,9 @@ export const DEFAULT_FAMILY_PERMISSIONS: FamilyPermissions = {
   checkins: true,
   emergency: true,
   eyeHealth: true,
+  documents: true,
+  expenses: false,
+  reports: true,
 };
 
 export interface UserAccount {
@@ -31,6 +38,7 @@ export interface UserAccount {
   easyMode: boolean;
   textSize: TextSize;
   highContrast: boolean;
+  membershipPlan?: MembershipPlanKey;
   onboardingCompleted: boolean;
   accountStatus: 'active' | 'deletion_requested';
   consentAcceptedAt?: string;
@@ -71,6 +79,7 @@ export interface SeniorProfile {
   treatingPhysician?: string;
   emergencyAddress?: string;
   hydrationTargetMl?: number;
+  fluidRestricted?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -237,6 +246,124 @@ export interface Appointment {
   updatedAt?: string;
 }
 
+export type DocumentCategory =
+  | 'Prescriptions'
+  | 'Blood Test Reports'
+  | 'Urine Test Reports'
+  | 'ECG Reports'
+  | 'Echocardiography Reports'
+  | 'X-Rays'
+  | 'CT Scan Reports'
+  | 'MRI Reports'
+  | 'Ultrasound Reports'
+  | 'Eye Examination Reports'
+  | 'Dental Records'
+  | 'Hearing Assessment Reports'
+  | 'Hospital Discharge Summaries'
+  | 'Surgery Records'
+  | 'Insurance Documents'
+  | 'Vaccination Records'
+  | 'Other Documents';
+
+export interface MedicalDocument {
+  id: string;
+  seniorId: string;
+  title: string;
+  category: DocumentCategory;
+  examDate: string;
+  doctorOrHospital?: string;
+  fileName?: string;
+  mimeType?: string;
+  storagePath?: string;
+  downloadUrl?: string;
+  extractedText?: string;
+  aiExplanation?: string;
+  uploadedByUid: string;
+  uploadedByName: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ChronicConditionRecord {
+  id: string;
+  seniorId: string;
+  conditionName: string;
+  diagnosedDate?: string;
+  treatingDoctor?: string;
+  monitoringNotes?: string;
+  status: 'Active' | 'Managed' | 'In Review';
+  recordedByUid: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PreventiveExamRecord {
+  id: string;
+  seniorId: string;
+  examCategory: string;
+  lastExamDate?: string;
+  nextExamDate: string;
+  doctorNotes?: string;
+  recordedByUid: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type WellnessLogType = 'hydration' | 'nutrition' | 'activity' | 'sleep' | 'hobby';
+
+export interface WellnessLog {
+  id: string;
+  seniorId: string;
+  logType: WellnessLogType;
+  dateKey: string;
+  title: string;
+  numericValue?: number;
+  unit?: string;
+  quality?: string;
+  discomfortReported?: boolean;
+  notes?: string;
+  recordedByUid: string;
+  createdAt?: string;
+}
+
+export interface PrivateJournalEntry {
+  id: string;
+  seniorId: string;
+  dateKey: string;
+  moodLabel: string;
+  gratitudeNote?: string;
+  entryText: string;
+  createdAt?: string;
+}
+
+export type ExpenseCategory =
+  | 'Doctor Consultation'
+  | 'Medicines'
+  | 'Diagnostic Tests'
+  | 'Hospitalization'
+  | 'Surgery'
+  | 'Physiotherapy'
+  | 'Spectacles'
+  | 'Hearing Aids'
+  | 'Medical Equipment'
+  | 'Health Insurance'
+  | 'Other';
+
+export interface MedicalExpense {
+  id: string;
+  seniorId: string;
+  expenseDate: string;
+  category: ExpenseCategory;
+  amountInr: number;
+  paymentMethod: 'Cash' | 'UPI' | 'Card' | 'Bank Transfer' | 'Insurance';
+  paidBy: 'Self' | 'Family Member' | 'Insurance';
+  reimbursementStatus: 'Not Claimed' | 'Pending' | 'Reimbursed';
+  notes?: string;
+  recordedByUid: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface AssistanceRequest {
   id: string;
   seniorId: string;
@@ -270,6 +397,12 @@ export interface SeniorDataset {
   checkins: DailyCheckin[];
   eyeRecords: EyeHealthRecord[];
   appointments: Appointment[];
+  documents: MedicalDocument[];
+  conditions: ChronicConditionRecord[];
+  preventiveExams: PreventiveExamRecord[];
+  wellnessLogs: WellnessLog[];
+  privateJournal: PrivateJournalEntry[];
+  expenses: MedicalExpense[];
   assistanceRequests: AssistanceRequest[];
   messages: FamilyMessage[];
   connections: FamilyConnection[];
@@ -287,5 +420,9 @@ export interface WeeklySummaryMetrics {
   totalLoggedDoses: number;
   upcomingAppointments: number;
   openAssistanceRequests: number;
+  avgSleepHours?: number | null;
+  activityMinutesTotal?: number;
+  documentsUploaded?: number;
+  totalExpensesInr?: number;
   missingAreas: string[];
 }

@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import {
   checkRateLimit,
   handleCompanionRequest,
+  handleExplainReportRequest,
   handleMakeWebhookRequest,
+  handleRazorpayOrderRequest,
   handleWeeklySummaryRequest,
 } from './server/careAi.ts';
 
@@ -64,6 +66,24 @@ async function startServer() {
       return;
     }
     const result = await handleMakeWebhookRequest(req.body, req.headers.authorization);
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/ai/explain-report', async (req: Request, res: Response) => {
+    if (!checkRateLimit(`explain:${getClientKey(req)}`)) {
+      res.status(429).json({ error: 'Too many requests. Please wait a minute and try again.' });
+      return;
+    }
+    const result = await handleExplainReportRequest(req.body);
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/payments/razorpay-order', async (req: Request, res: Response) => {
+    if (!checkRateLimit(`razorpay:${getClientKey(req)}`)) {
+      res.status(429).json({ message: 'Too many requests. Please wait a minute.' });
+      return;
+    }
+    const result = await handleRazorpayOrderRequest(req.body, req.headers.authorization);
     res.status(result.status).json(result.body);
   });
 

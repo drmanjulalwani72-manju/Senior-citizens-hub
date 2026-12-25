@@ -2,11 +2,16 @@ import { useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Bell,
+  BookOpen,
   Calendar,
+  CalendarCheck,
   CheckCircle2,
   Eye,
+  FolderOpen,
   HeartPulse,
   Home,
+  IndianRupee,
   Link2,
   LogOut,
   Menu,
@@ -16,6 +21,7 @@ import {
   Settings,
   ShieldAlert,
   Sparkles,
+  Sun,
   Users,
   X,
 } from 'lucide-react';
@@ -26,6 +32,7 @@ import type {
   AdherenceStatus,
   Appointment,
   AssistanceRequest,
+  ChronicConditionRecord,
   DailyCheckin,
   EyeHealthRecord,
   FamilyConnection,
@@ -33,29 +40,47 @@ import type {
   FamilyMessage,
   FamilyPermissions,
   HealthMeasurement,
+  MedicalDocument,
+  MedicalExpense,
   Medication,
+  MembershipPlanKey,
+  PreventiveExamRecord,
+  PrivateJournalEntry,
   SeniorDataset,
   SeniorProfile,
   TextSize,
   TimeSlot,
   UserRole,
+  WellnessLog,
 } from '../types/care';
 import { CarePhoto } from './CarePhoto';
 import { CareCompanionPanel } from './panels/CareCompanionPanel';
 import { DailyCheckinPanel } from './panels/DailyCheckinPanel';
 import { EmergencyPanel } from './panels/EmergencyPanel';
+import { ExpensesPanel } from './panels/ExpensesPanel';
 import { FamilyPanel } from './panels/FamilyPanel';
 import { HealthAndEyePanel } from './panels/HealthAndEyePanel';
+import { LibraryPanel } from './panels/LibraryPanel';
+import { MedicalFilePanel } from './panels/MedicalFilePanel';
 import { MedicationsPanel } from './panels/MedicationsPanel';
+import { NotificationsPanel } from './panels/NotificationsPanel';
+import { PreventiveCalendarPanel } from './panels/PreventiveCalendarPanel';
 import { SettingsPanel } from './panels/SettingsPanel';
+import { WellnessPanel } from './panels/WellnessPanel';
 
 type NavKey =
   | 'home'
   | 'checkin'
   | 'medicines'
   | 'health'
+  | 'files'
+  | 'calendar'
+  | 'wellness'
+  | 'expenses'
   | 'family'
   | 'companion'
+  | 'library'
+  | 'alerts'
   | 'emergency'
   | 'connect'
   | 'settings';
@@ -66,6 +91,7 @@ interface CareWorkspaceProps {
   currentUid: string;
   currentName: string;
   currentEmail: string;
+  membershipPlan?: MembershipPlanKey;
   dataset: SeniorDataset;
   // Family multi-senior switching
   linkedConnections?: FamilyConnection[];
@@ -89,6 +115,37 @@ interface CareWorkspaceProps {
   onAddEyeRecord: (entry: Omit<EyeHealthRecord, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onAddAppointment: (entry: Omit<Appointment, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onUpdateAppointmentStatus: (id: string, status: Appointment['status']) => Promise<void>;
+  onAddDocument: (
+    entry: Omit<MedicalDocument, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>,
+    file?: File | null,
+    onProgress?: (percent: number) => void
+  ) => Promise<void>;
+  onUpdateDocument: (
+    docId: string,
+    updates: Partial<Pick<MedicalDocument, 'title' | 'extractedText' | 'aiExplanation'>>
+  ) => Promise<void>;
+  onDeleteDocument?: (docId: string) => Promise<void>;
+  onAddCondition: (
+    entry: Omit<ChronicConditionRecord, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>
+  ) => Promise<void>;
+  onRemoveCondition?: (id: string) => Promise<void>;
+  onAddPreventiveExam: (
+    entry: Omit<PreventiveExamRecord, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>
+  ) => Promise<void>;
+  onRemovePreventiveExam?: (id: string) => Promise<void>;
+  onAddWellnessLog: (entry: Omit<WellnessLog, 'id' | 'seniorId' | 'createdAt'>) => Promise<void>;
+  onAddJournalEntry?: (
+    entry: Omit<PrivateJournalEntry, 'id' | 'seniorId' | 'createdAt'>
+  ) => Promise<void>;
+  onDeleteJournalEntry?: (id: string) => Promise<void>;
+  onAddExpense: (
+    entry: Omit<MedicalExpense, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>
+  ) => Promise<void>;
+  onUpdateExpenseReimbursement: (
+    expenseId: string,
+    status: MedicalExpense['reimbursementStatus']
+  ) => Promise<void>;
+  onRemoveExpense?: (id: string) => Promise<void>;
   onSendMessage: (text: string, type: FamilyMessage['messageType']) => Promise<void>;
   onCreateInvite?: (params: {
     invitedEmail: string;
@@ -110,6 +167,7 @@ interface CareWorkspaceProps {
     easyMode?: boolean;
     textSize?: TextSize;
     highContrast?: boolean;
+    membershipPlan?: MembershipPlanKey;
   }) => Promise<void>;
   onRequestAccountDeletion?: () => Promise<void>;
   getIdToken?: () => Promise<string | null>;
@@ -122,6 +180,7 @@ export function CareWorkspace({
   currentUid,
   currentName,
   currentEmail,
+  membershipPlan,
   dataset,
   linkedConnections = [],
   selectedConnection = null,
@@ -136,6 +195,19 @@ export function CareWorkspace({
   onAddEyeRecord,
   onAddAppointment,
   onUpdateAppointmentStatus,
+  onAddDocument,
+  onUpdateDocument,
+  onDeleteDocument,
+  onAddCondition,
+  onRemoveCondition,
+  onAddPreventiveExam,
+  onRemovePreventiveExam,
+  onAddWellnessLog,
+  onAddJournalEntry,
+  onDeleteJournalEntry,
+  onAddExpense,
+  onUpdateExpenseReimbursement,
+  onRemoveExpense,
   onSendMessage,
   onCreateInvite,
   onRevokeInvite,
@@ -187,23 +259,44 @@ export function CareWorkspace({
   const seniorNavItems: Array<{ key: NavKey; label: string; icon: typeof Home }> = [
     { key: 'home', label: 'Home', icon: Home },
     { key: 'checkin', label: 'Daily Check-In', icon: HeartPulse },
-    { key: 'medicines', label: 'Medicines', icon: Pill },
-    { key: 'health', label: 'Health & Eye Care', icon: Activity },
+    { key: 'medicines', label: 'My Medicines', icon: Pill },
+    { key: 'health', label: 'My Health & Eye', icon: Activity },
+    { key: 'files', label: 'My Medical File', icon: FolderOpen },
+    { key: 'calendar', label: 'Health Calendar', icon: CalendarCheck },
+    { key: 'wellness', label: 'Wellness', icon: Sun },
+    { key: 'expenses', label: 'Expenses (₹)', icon: IndianRupee },
     { key: 'family', label: 'My Family', icon: Users },
     { key: 'companion', label: 'Care Companion', icon: Sparkles },
+    { key: 'library', label: 'Health Guides', icon: BookOpen },
+    { key: 'alerts', label: 'Alerts', icon: Bell },
   ];
 
   const familyNavItems: Array<{ key: NavKey; label: string; icon: typeof Home }> = [
-    { key: 'home', label: 'Overview', icon: Home },
+    { key: 'home', label: 'Family Overview', icon: Home },
     ...(canRead('medications') ? [{ key: 'medicines' as NavKey, label: 'Medicines', icon: Pill }] : []),
     ...(canRead('measurements') || canRead('eyeHealth') || canRead('appointments')
-      ? [{ key: 'health' as NavKey, label: 'Health & Eye Care', icon: Activity }]
+      ? [{ key: 'health' as NavKey, label: 'Health & Eye', icon: Activity }]
       : []),
     ...(canRead('checkins')
-      ? [{ key: 'checkin' as NavKey, label: 'Daily Check-Ins', icon: HeartPulse }]
+      ? [
+          { key: 'checkin' as NavKey, label: 'Daily Wellbeing', icon: HeartPulse },
+          { key: 'wellness' as NavKey, label: 'Wellness Logs', icon: Sun },
+        ]
+      : []),
+    ...(canRead('documents')
+      ? [{ key: 'files' as NavKey, label: 'Medical Records', icon: FolderOpen }]
+      : []),
+    ...(canRead('appointments') || canRead('profile')
+      ? [{ key: 'calendar' as NavKey, label: 'Health Calendar', icon: CalendarCheck }]
+      : []),
+    ...(canRead('expenses')
+      ? [{ key: 'expenses' as NavKey, label: 'Medical Expenses', icon: IndianRupee }]
       : []),
     { key: 'family', label: 'Messages', icon: MessageSquare },
-    { key: 'companion', label: 'Weekly Summary', icon: Sparkles },
+    ...(canRead('reports') !== false
+      ? [{ key: 'companion' as NavKey, label: 'Reports & AI', icon: Sparkles }]
+      : []),
+    { key: 'alerts', label: 'Notifications', icon: Bell },
     { key: 'connect', label: 'Connect Parent', icon: Link2 },
   ];
 
@@ -259,8 +352,8 @@ export function CareWorkspace({
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#1F1B24] flex flex-col lg:flex-row">
       {/* Desktop Left Sidebar */}
-      <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-[#E5DFEC] p-4 justify-between sticky top-0 h-screen">
-        <div className="space-y-6">
+      <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-[#E5DFEC] p-4 justify-between sticky top-0 h-screen overflow-y-auto">
+        <div className="space-y-4">
           <div className="px-2 pt-1">
             <p className="font-display font-bold text-lg text-[#6A1B9A] leading-tight">
               Senior Citizen Care 360°
@@ -885,6 +978,68 @@ export function CareWorkspace({
                 />
               )}
 
+              {activeNav === 'files' && canRead('documents') && (
+                <MedicalFilePanel
+                  documents={dataset.documents || []}
+                  canEdit={canEdit('documents')}
+                  canDelete={isSenior}
+                  isDemo={isDemo}
+                  currentUid={currentUid}
+                  currentName={currentName}
+                  getIdToken={getIdToken}
+                  onAddDocument={onAddDocument}
+                  onUpdateDocument={onUpdateDocument}
+                  onDeleteDocument={onDeleteDocument}
+                />
+              )}
+
+              {activeNav === 'calendar' && (
+                <PreventiveCalendarPanel
+                  exams={dataset.preventiveExams || []}
+                  conditions={dataset.conditions || []}
+                  canEditExams={canEdit('appointments')}
+                  canEditConditions={canEdit('profile')}
+                  canDelete={isSenior}
+                  currentUid={currentUid}
+                  onAddExam={onAddPreventiveExam}
+                  onRemoveExam={onRemovePreventiveExam}
+                  onAddCondition={onAddCondition}
+                  onRemoveCondition={onRemoveCondition}
+                />
+              )}
+
+              {activeNav === 'wellness' && canRead('checkins') && (
+                <WellnessPanel
+                  profile={dataset.profile}
+                  wellnessLogs={dataset.wellnessLogs || []}
+                  privateJournal={isSenior ? dataset.privateJournal || [] : []}
+                  isSenior={isSenior}
+                  canEdit={canEdit('checkins')}
+                  currentUid={currentUid}
+                  onAddWellnessLog={onAddWellnessLog}
+                  onAddJournalEntry={isSenior ? onAddJournalEntry : undefined}
+                  onDeleteJournalEntry={isSenior ? onDeleteJournalEntry : undefined}
+                />
+              )}
+
+              {activeNav === 'expenses' && canRead('expenses') && (
+                <ExpensesPanel
+                  expenses={dataset.expenses || []}
+                  canEdit={canEdit('expenses')}
+                  canDelete={isSenior}
+                  currentUid={currentUid}
+                  onAddExpense={onAddExpense}
+                  onUpdateReimbursement={onUpdateExpenseReimbursement}
+                  onRemoveExpense={onRemoveExpense}
+                />
+              )}
+
+              {activeNav === 'library' && <LibraryPanel />}
+
+              {activeNav === 'alerts' && (
+                <NotificationsPanel dataset={dataset} isSenior={isSenior} />
+              )}
+
               {activeNav === 'family' && (
                 <FamilyPanel
                   role={role}
@@ -989,8 +1144,10 @@ export function CareWorkspace({
                   role={role}
                   displayName={currentName}
                   email={currentEmail}
+                  membershipPlan={membershipPlan}
                   dataset={dataset}
                   isDemo={isDemo}
+                  getIdToken={getIdToken}
                   onSaveProfile={onSaveProfile}
                   onSyncPreferences={onSyncPreferences}
                   onRequestAccountDeletion={onRequestAccountDeletion}

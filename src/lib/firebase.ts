@@ -12,6 +12,7 @@ import {
   getFirestore,
   type Firestore,
 } from 'firebase/firestore';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import appletConfig from '../../firebase-applet-config.json';
 
 export enum OperationType {
@@ -93,6 +94,7 @@ export const isFirebaseConfigured = Boolean(resolvedConfig);
 let appInstance: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
 let dbInstance: Firestore | null = null;
+let storageInstance: FirebaseStorage | null = null;
 
 if (resolvedConfig) {
   appInstance = initializeApp(resolvedConfig);
@@ -100,10 +102,12 @@ if (resolvedConfig) {
   dbInstance = resolvedConfig.firestoreDatabaseId
     ? getFirestore(appInstance, resolvedConfig.firestoreDatabaseId)
     : getFirestore(appInstance);
+  storageInstance = getStorage(appInstance);
 }
 
 export const auth = authInstance;
 export const db = dbInstance;
+export const storage = storageInstance;
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

@@ -1,0 +1,1933 @@
+# PRODUCT REQUIREMENTS DOCUMENT
+# SENIOR CITIZEN CARE 360°
+
+**Tagline:** Even When You Are Far, Care Is Always Near.
+
+**Founder:** Dr. Manju T. Lalwani  
+Senior Eye Specialist & Surgeon
+
+**Version:** 1.0
+
+**Product category:** AI-powered senior citizen health, wellness and family care management platform.
+
+---
+
+## 1. DEVELOPMENT COMMAND
+
+Act as an expert full-stack web application developer, healthcare software architect, Firebase specialist, AI integration engineer and professional UI/UX designer.
+
+Develop a fully functional, secure, scalable and mobile-responsive web application named SENIOR CITIZEN CARE 360°.
+
+The application must be developed using Google AI Studio, synchronized with GitHub and deployable on Vercel.
+
+Use Google Account Sign-In through Firebase Authentication.
+
+Use Cloud Firestore as the primary persistent database and Firebase Cloud Storage for private medical documents.
+
+The application must have only two end-user roles:
+
+1. Senior citizen.
+2. Authorized family member.
+
+Do not create doctor, caregiver, hospital, pharmacy or diagnostic centre login portals.
+
+Administrative maintenance must be performed through protected backend operations without creating an additional public-facing portal.
+
+All implemented buttons, forms, calculations, charts and database operations must be functional.
+
+Do not simulate successful authentication, AI integration, database storage or emergency notification delivery.
+
+---
+
+## 2. PRODUCT VISION
+
+Create a comprehensive digital platform that enables senior citizens to independently manage their health and daily wellbeing while allowing authorized family members to remain connected with them remotely.
+
+The platform should particularly benefit:
+
+- Elderly parents living alone.
+- Senior citizens living with their spouses.
+- Working professionals living away from their parents.
+- NRIs whose parents live in India.
+- Families managing multiple elderly relatives.
+- Senior citizens with chronic health conditions.
+- Senior citizens requiring regular medication and follow-up examinations.
+
+The application must support independent living, dignity, privacy and informed family participation.
+
+It must not replace professional medical care or emergency services.
+
+---
+
+## 3. TECHNOLOGY STACK
+
+| Component | Technology |
+|---|---|
+| Development | Google AI Studio |
+| Frontend | React with TypeScript |
+| Build framework | Vite |
+| Styling | Tailwind CSS |
+| Icons | Lucide React |
+| Authentication | Firebase Authentication |
+| Login method | Google Account Sign-In |
+| Database | Cloud Firestore |
+| Document storage | Firebase Cloud Storage |
+| Backend | Vercel serverless functions |
+| Artificial intelligence | Gemini API |
+| Charts | Recharts |
+| Source code | GitHub |
+| Deployment | Vercel |
+| Automation | Make.com |
+| Email notifications | Gmail through Make.com |
+| Future payments | Razorpay |
+| Demo automation logs | Google Sheets |
+
+Use stable, mutually compatible dependencies and reusable components.
+
+---
+
+## 4. BRANDING AND DESIGN
+
+Create a premium, warm, reassuring and professional healthcare interface.
+
+### Colour palette
+
+- Royal purple: #6A1B9A
+- Lavender: #EDE0F7
+- Pearl white: #FAF9F6
+- Soft teal: #00897B
+- Pastel green: #E8F5E9
+- Soft blue: #E3F2FD
+- Gold: #D4AF37
+- Emergency red: #D32F2F
+
+### Senior citizen accessibility
+
+- Large readable fonts.
+- Adjustable text size.
+- Large touch-friendly buttons.
+- High-contrast mode.
+- Simple navigation.
+- Clear icons accompanied by text.
+- Minimal typing requirements.
+- Optional voice input.
+- Optional read-aloud functionality.
+- English, Hindi and Marathi language options.
+- No unnecessary animations.
+- Clear confirmation messages.
+- Accessible error messages.
+
+Use a minimum touch target size of approximately 44–48 pixels.
+
+Create a dedicated Easy Mode for senior citizens with simplified navigation.
+
+---
+
+## 5. LANDING PAGE
+
+### Header
+
+- Brand logo.
+- Home.
+- About Us.
+- Features.
+- How It Works.
+- Membership.
+- Know Your Founder.
+- FAQs.
+- Contact.
+- Sign In with Google.
+
+### Hero section
+
+**Headline:**
+
+Your Parents May Be Miles Away. Your Care Doesn't Have to Be.
+
+**Subheadline:**
+
+A comprehensive digital companion that helps senior citizens manage their health, stay independent and remain connected with their loved ones.
+
+### Call-to-action buttons
+
+- Register for Free.
+- Register Your Parents.
+- Explore Features.
+- Watch Demonstration.
+
+### Additional sections
+
+- Why senior citizen care matters.
+- Problems faced by families living apart.
+- Health monitoring features.
+- Medication management.
+- Family connectivity.
+- Emergency assistance.
+- AI health education assistant.
+- Dashboard demonstrations.
+- Membership plans.
+- Founder introduction.
+- Frequently asked questions.
+
+Do not fabricate testimonials, medical outcomes or customer statistics.
+
+### Footer
+
+- Privacy Policy.
+- Terms and Conditions.
+- Medical Disclaimer.
+- Data Deletion Request.
+- Contact Us.
+- Copyright notice.
+
+---
+
+## 6. GOOGLE ACCOUNT AUTHENTICATION
+
+Implement actual Google Sign-In using Firebase Authentication and GoogleAuthProvider.
+
+### Login interface
+
+Display:
+
+- Senior Citizen Care 360° logo.
+- Welcome message.
+- Continue with Google button.
+- Privacy Policy.
+- Terms and Conditions.
+- Medical Disclaimer.
+
+### Authentication workflow
+
+1. User opens the webapp.
+2. User clicks Continue with Google.
+3. Google account selection interface opens.
+4. Firebase authenticates the user.
+5. Retrieve Firebase UID, name and email.
+6. Check whether the user already exists in Firestore.
+7. If new, display onboarding options.
+8. User selects whether they are registering for themselves or a family member.
+9. Obtain required consent.
+10. Complete profile registration.
+11. Redirect to the appropriate dashboard.
+
+### Account functionality
+
+- Persistent authenticated session.
+- Secure logout.
+- Account settings.
+- Profile editing.
+- Account deletion request.
+- Session expiry handling.
+- Authentication error handling.
+- Protected application routes.
+
+Never store Google passwords or authentication tokens in Firestore or Google Sheets.
+
+---
+
+## 7. USER ROLES
+
+### Role A: Senior Citizen
+
+Senior citizens can:
+
+- Manage their own health profile.
+- Record health parameters.
+- Manage medications.
+- Upload medical documents.
+- Record daily wellbeing.
+- Set appointment reminders.
+- View health trends.
+- Access educational content.
+- Use the AI education assistant.
+- Invite family members.
+- Control family access permissions.
+- Revoke family access.
+- Activate emergency assistance.
+- Manage subscriptions.
+
+### Role B: Family Member
+
+Authorized family members can:
+
+- View permitted senior citizen profiles.
+- Monitor permitted health information.
+- View medication adherence.
+- View appointment schedules.
+- Receive authorized notifications.
+- Assist with medical record organization.
+- View daily wellbeing updates.
+- Manage permitted reminders.
+- View emergency contact information.
+- Generate permitted reports.
+- Manage multiple elderly relatives.
+
+Family members must not automatically receive unrestricted access to a senior citizen's information.
+
+---
+
+## 8. FAMILY CONNECTIVITY AND CONSENT
+
+Create a secure family linking system.
+
+### Invitation workflow
+
+1. Senior citizen logs into the application.
+2. Opens My Family.
+3. Enters the family member's email address.
+4. Selects relationship.
+5. Selects permitted access categories.
+6. Sends a secure invitation.
+7. Family member receives an invitation.
+8. Family member signs in using Google.
+9. System verifies the intended recipient.
+10. Family member accepts the invitation.
+11. Authorized access becomes active.
+
+Use expiring, single-use invitation tokens.
+
+### Relationship categories
+
+- Son.
+- Daughter.
+- Spouse.
+- Grandson.
+- Granddaughter.
+- Brother.
+- Sister.
+- Other trusted family member.
+
+### Granular access permissions
+
+Allow senior citizens to individually authorize access to:
+
+- General health profile.
+- Medication records.
+- Health measurements.
+- Medical documents.
+- Appointment details.
+- Daily wellbeing.
+- Emergency notifications.
+- Medical expenditure.
+- Report downloads.
+- Record editing.
+
+Provide view-only and permitted-edit access levels.
+
+Senior citizens must be able to revoke access at any time.
+
+A family member may initiate an invitation to help register an elderly parent, but access must remain pending until valid consent is obtained.
+
+For individuals unable to provide informed consent, require a separate legally appropriate representative verification process. Do not assume that family relationship alone establishes legal authority.
+
+---
+
+## 9. SENIOR CITIZEN ONBOARDING
+
+Create a stepwise registration form.
+
+### Personal information
+
+- Full name.
+- Date of birth.
+- Automatically calculated age.
+- Gender, optional.
+- Mobile number.
+- Email address.
+- City.
+- Preferred language.
+- Profile photograph, optional.
+
+### Living arrangements
+
+- Living alone.
+- Living with spouse.
+- Living with children.
+- Living with other family members.
+- Other arrangements.
+
+### Health information
+
+- Blood group, if known.
+- Existing medical conditions.
+- Known allergies.
+- Previous surgeries.
+- Current medications.
+- Mobility limitations.
+- Hearing difficulties.
+- Visual difficulties.
+- Relevant medical history.
+
+### Emergency information
+
+- Primary emergency contact.
+- Secondary emergency contact.
+- Contact numbers.
+- Preferred hospital.
+- Treating physician's contact details.
+- Emergency address, optional.
+
+Allow users to skip nonessential information.
+
+Collect only information necessary for selected features.
+
+---
+
+## 10. SENIOR CITIZEN DASHBOARD
+
+Create a simplified dashboard displaying:
+
+- Welcome message.
+- Current date.
+- Today's medications.
+- Today's appointments.
+- Daily wellbeing check-in.
+- Latest blood pressure.
+- Latest blood glucose.
+- Recent health records.
+- Water intake tracker.
+- Daily activity tracker.
+- Family messages.
+- Emergency assistance button.
+
+### Main navigation
+
+1. Home.
+2. My Health.
+3. My Medicines.
+4. Daily Check-In.
+5. My Medical File.
+6. Appointments.
+7. Health Calendar.
+8. Wellness.
+9. My Family.
+10. AI Care Assistant.
+11. Emergency Help.
+12. Settings.
+
+Provide a simplified Easy Mode containing only the most important daily functions.
+
+---
+
+## 11. FAMILY MEMBER DASHBOARD
+
+Create a separate family dashboard.
+
+Allow family members to switch between authorized senior citizen profiles.
+
+### Dashboard summary
+
+- Senior citizen's name and photograph.
+- Relationship.
+- Last recorded wellbeing check-in.
+- Today's medication adherence.
+- Latest recorded health measurements.
+- Upcoming appointments.
+- Pending reminders.
+- Recently uploaded documents.
+- Recent notifications.
+- Emergency contact details.
+
+### Dashboard navigation
+
+- Family Overview.
+- Health Monitoring.
+- Medication Tracker.
+- Daily Wellbeing.
+- Medical Records.
+- Appointments.
+- Health Reports.
+- Medical Expenses.
+- Notifications.
+- Family Settings.
+
+Clearly display when information was last updated.
+
+Do not describe the dashboard as real-time monitoring unless actual real-time monitoring functionality exists.
+
+Missing data must be displayed as unavailable, not interpreted as normal.
+
+---
+
+## 12. DAILY WELLBEING CHECK-IN
+
+Create a simple daily check-in requiring approximately one minute.
+
+### Question 1: How are you feeling today?
+
+- Very good.
+- Good.
+- Average.
+- Not feeling well.
+- Need assistance.
+
+### Question 2: Did you sleep well?
+
+- Yes.
+- Partially.
+- No.
+
+### Question 3: Have you taken your prescribed medicines?
+
+- Yes.
+- Some.
+- Not yet.
+- Not applicable.
+
+### Question 4: Have you eaten your meals?
+
+- Yes.
+- Partially.
+- Not yet.
+
+### Question 5: Are you experiencing any new discomfort?
+
+- No.
+- Yes.
+- Prefer not to answer.
+
+### Question 6: Would you like a family member to contact you?
+
+- Yes.
+- No.
+
+Record date and time of submission.
+
+Notify authorized family members when the senior citizen requests assistance.
+
+Allow configurable reminders for missed check-ins.
+
+A missed check-in must be described as a missing update, not evidence of a medical emergency.
+
+---
+
+## 13. HEALTH PARAMETER MONITORING
+
+Create a comprehensive health monitoring module.
+
+| Parameter | Unit |
+|---|---|
+| Systolic blood pressure | mmHg |
+| Diastolic blood pressure | mmHg |
+| Fasting blood glucose | mg/dL |
+| Post-meal blood glucose | mg/dL |
+| Random blood glucose | mg/dL |
+| HbA1c | Percentage |
+| Pulse rate | Beats per minute |
+| Oxygen saturation | Percentage |
+| Body temperature | Celsius or Fahrenheit |
+| Body weight | Kilograms |
+| Height | Centimetres |
+| BMI | kg/m² |
+| Sleep duration | Hours |
+| Daily walking | Minutes |
+| Step count | Steps |
+| Water intake | Millilitres |
+
+### Recording requirements
+
+- Measurement date.
+- Measurement time.
+- Measurement method.
+- Device used, optional.
+- Recorded by.
+- Notes.
+- Measurement context where relevant.
+
+Allow manual entry by senior citizens or authorized family members.
+
+Create date-wise charts and historical tables.
+
+Provide filters for:
+
+- Last 7 days.
+- Last 30 days.
+- Last 90 days.
+- Last 6 months.
+- Last 12 months.
+- Custom date range.
+
+Use clinician-provided individualized targets where available.
+
+Do not automatically diagnose diseases or declare that a senior citizen is medically safe based on recorded measurements.
+
+---
+
+## 14. CHRONIC DISEASE MANAGEMENT
+
+Allow users to select existing clinician-diagnosed conditions.
+
+### Supported conditions
+
+- Diabetes mellitus.
+- Hypertension.
+- Heart disease.
+- Thyroid disorders.
+- Asthma.
+- COPD.
+- Arthritis.
+- Osteoporosis.
+- Chronic kidney disease.
+- Parkinson's disease.
+- Glaucoma.
+- Cataract.
+- Age-related macular degeneration.
+- Hearing impairment.
+- Other conditions.
+
+For each condition, maintain:
+
+- Diagnosis date.
+- Treating doctor's details.
+- Relevant medical reports.
+- Prescribed medications.
+- Follow-up appointments.
+- Clinician-provided monitoring instructions.
+- Educational resources.
+
+Do not independently generate treatment plans.
+
+---
+
+## 15. MEDICATION MANAGEMENT SYSTEM
+
+Create a comprehensive digital medication organizer.
+
+### Medication entry fields
+
+- Medicine name.
+- Generic name, optional.
+- Strength.
+- Dosage as prescribed.
+- Route of administration.
+- Frequency.
+- Scheduled time.
+- Before or after food instructions.
+- Start date.
+- End date, if applicable.
+- Prescribing doctor.
+- Prescription upload.
+- Available quantity.
+- Refill reminder date.
+- Special instructions.
+
+### Medication categories
+
+- Tablets.
+- Capsules.
+- Eye drops.
+- Inhalers.
+- Injections.
+- Insulin.
+- Syrups.
+- Other prescribed treatments.
+
+### Daily medication status
+
+- Taken as prescribed.
+- Missed.
+- Delayed.
+- Not applicable.
+- Not recorded.
+
+### Additional features
+
+- Morning medicine list.
+- Afternoon medicine list.
+- Evening medicine list.
+- Bedtime medicine list.
+- Custom schedules.
+- Medication history.
+- Adherence charts.
+- Refill reminders.
+- Authorized family notifications.
+
+The application must never recommend doubling a missed dose, stopping medication or changing prescribed dosage.
+
+Any AI-generated medication extraction must require user verification.
+
+---
+
+## 16. DIGITAL MEDICAL FILE
+
+Create a centralized private medical document repository.
+
+### Document categories
+
+- Prescriptions.
+- Blood test reports.
+- Urine test reports.
+- ECG reports.
+- Echocardiography reports.
+- X-rays.
+- CT scan reports.
+- MRI reports.
+- Ultrasound reports.
+- Eye examination reports.
+- Dental records.
+- Hearing assessment reports.
+- Hospital discharge summaries.
+- Surgery records.
+- Insurance documents.
+- Vaccination records.
+- Other documents.
+
+### Document functionality
+
+- Upload PDF or photograph.
+- Assign document category.
+- Add examination date.
+- Add doctor or hospital name.
+- Search documents.
+- Filter by category.
+- View securely.
+- Download.
+- Rename.
+- Delete.
+- Share with authorized family members.
+
+Use private Firebase Cloud Storage.
+
+Do not generate permanent public links for confidential documents.
+
+---
+
+## 17. AI MEDICAL REPORT EXPLAINER
+
+Integrate Gemini AI to explain medical reports in simple language.
+
+### Workflow
+
+1. User selects a medical report.
+2. Application obtains appropriate authorization for AI processing.
+3. AI extracts readable information.
+4. Display extracted values for user confirmation.
+5. AI generates a plain-language explanation.
+6. User reviews the explanation.
+7. User may save the explanation to their medical file.
+
+### Supported languages
+
+- English.
+- Hindi.
+- Marathi.
+
+### AI output sections
+
+- Type of report.
+- Date of examination.
+- Important recorded parameters.
+- Meaning of medical terminology.
+- Values outside the reference range printed on the report.
+- Questions to discuss with the treating doctor.
+- Limitations of the explanation.
+
+Never invent unreadable or missing values.
+
+Do not independently diagnose diseases or interpret radiology images as a radiologist.
+
+Do not recommend treatment changes.
+
+Use fictional reports during initial development.
+
+---
+
+## 18. APPOINTMENT MANAGEMENT
+
+Create an appointment organizer.
+
+### Appointment categories
+
+- General physician.
+- Cardiologist.
+- Ophthalmologist.
+- Diabetologist.
+- Orthopaedic specialist.
+- Neurologist.
+- ENT specialist.
+- Dentist.
+- Physiotherapist.
+- Diagnostic centre.
+- Other.
+
+### Appointment fields
+
+- Doctor name.
+- Specialty.
+- Clinic or hospital.
+- Appointment date.
+- Appointment time.
+- Address.
+- Contact number.
+- Reason for visit.
+- Documents to carry.
+- Notes.
+- Reminder preferences.
+
+### Appointment status
+
+- Scheduled.
+- Completed.
+- Rescheduled.
+- Cancelled.
+- Overdue.
+
+Allow authorized family members to help organize appointments.
+
+Do not represent an appointment as confirmed by a hospital unless actual confirmation has been received.
+
+---
+
+## 19. PREVENTIVE HEALTH CALENDAR
+
+Create a customizable health examination calendar.
+
+Possible examination categories include:
+
+- General health examination.
+- Blood pressure review.
+- Blood glucose review.
+- HbA1c.
+- Lipid profile.
+- Kidney function tests.
+- Eye examination.
+- Dental examination.
+- Hearing assessment.
+- Bone health assessment.
+- Vaccination review.
+- Other clinician-recommended examinations.
+
+Users can enter the last examination date and the next examination date recommended by their doctor.
+
+Do not impose a universal examination frequency on all senior citizens.
+
+Display upcoming and overdue reminders based on the entered schedule.
+
+---
+
+## 20. NUTRITION AND HYDRATION TRACKER
+
+Create a daily wellness tracking interface.
+
+### Nutrition tracking
+
+- Breakfast.
+- Lunch.
+- Evening snack.
+- Dinner.
+- Appetite.
+- Meal completion.
+- Dietary preferences.
+- Food allergies.
+- Clinician-prescribed dietary restrictions.
+
+### Hydration tracking
+
+- Water intake.
+- Other fluid intake.
+- Daily individualized target.
+- Hydration reminders.
+
+Do not recommend a universal fluid intake target for individuals with heart failure, kidney disease or prescribed fluid restrictions.
+
+AI-generated meal suggestions must respect documented restrictions and remain general educational guidance.
+
+---
+
+## 21. PHYSICAL ACTIVITY AND MOBILITY
+
+Create an activity tracking module.
+
+### Activity categories
+
+- Walking.
+- Stretching.
+- Chair exercises.
+- Physiotherapy exercises.
+- Yoga.
+- Breathing exercises.
+- Gardening.
+- Household activities.
+- Other activities.
+
+Record:
+
+- Activity type.
+- Duration.
+- Date.
+- Completion status.
+- Discomfort reported.
+- Mobility assistance required.
+
+Provide educational content about safe physical activity.
+
+Do not prescribe exercises for individuals with specific medical conditions without appropriate professional review.
+
+---
+
+## 22. SLEEP MONITORING
+
+Create a simple sleep diary.
+
+Fields:
+
+- Bedtime.
+- Wake-up time.
+- Total sleep duration.
+- Number of awakenings.
+- Afternoon nap duration.
+- Self-reported sleep quality.
+- Notes.
+
+Display weekly and monthly sleep trends.
+
+Provide general sleep hygiene education.
+
+Do not diagnose sleep disorders.
+
+---
+
+## 23. MENTAL WELLBEING AND SOCIAL ENGAGEMENT
+
+Create a positive, respectful wellness section.
+
+### Features
+
+- Daily mood diary.
+- Gratitude journal.
+- Family conversation reminders.
+- Hobby tracker.
+- Social activity calendar.
+- Reading challenges.
+- Music activities.
+- Gardening activities.
+- Memory games.
+- General knowledge quizzes.
+- Creative activities.
+- Meditation education.
+
+Allow users to maintain private journal entries that are not automatically shared with family members.
+
+Do not present memory games as a method of diagnosing dementia or preventing cognitive decline.
+
+Provide appropriate professional support guidance when users report significant distress.
+
+---
+
+## 24. EYE HEALTH MONITORING
+
+Create a dedicated eye health module under the founder's medical expertise.
+
+### Record fields
+
+- Last eye examination date.
+- Next eye examination date.
+- Right eye spectacle prescription.
+- Left eye spectacle prescription.
+- Intraocular pressure.
+- Visual acuity.
+- Cataract diagnosis, if applicable.
+- Glaucoma diagnosis, if applicable.
+- Retinal conditions.
+- Prescribed eye drops.
+- Previous eye surgeries.
+- Uploaded ophthalmic reports.
+
+### Educational categories
+
+- Cataract.
+- Glaucoma.
+- Diabetic retinopathy.
+- Age-related macular degeneration.
+- Dry eyes.
+- Spectacle care.
+- Low vision awareness.
+- Eye drop administration.
+- Eye examination importance.
+
+Include urgent-care guidance for sudden vision loss, severe eye pain and significant eye injury.
+
+---
+
+## 25. EMERGENCY ASSISTANCE MODULE
+
+Display a prominent emergency assistance button.
+
+### Emergency options
+
+- Call emergency services.
+- Call primary family contact.
+- Call secondary family contact.
+- Request family assistance.
+- View emergency medical information.
+
+For the initial Indian deployment, provide a direct telephone link to the national emergency number 112.
+
+### SOS workflow
+
+1. Senior citizen selects SOS.
+2. Display immediate emergency calling options.
+3. Allow the user to send an assistance request to authorized family members.
+4. Request location permission only when needed and voluntarily granted.
+5. Record the request timestamp.
+6. Dispatch the configured family notification.
+7. Display actual notification status.
+
+### Emergency message example
+
+Your family member has requested assistance through Senior Citizen Care 360°. Please contact them directly as soon as possible.
+
+### Safety requirements
+
+- Do not claim that emergency services have been dispatched unless verified.
+- Do not guarantee family notification delivery.
+- Do not delay emergency calling while waiting for notifications.
+- Do not require an internet connection for displaying stored emergency telephone numbers where technically possible.
+- Clearly state that the application is not a monitored emergency response service.
+- Do not continuously track location.
+
+---
+
+## 26. DIGITAL EMERGENCY HEALTH CARD
+
+Create a downloadable and printable emergency information card.
+
+Include user-selected information:
+
+- Name.
+- Age.
+- Blood group, if known.
+- Important diagnosed conditions.
+- Known allergies.
+- Important medications.
+- Emergency contact numbers.
+- Preferred hospital.
+
+Allow users to choose which information appears.
+
+Generate a PDF version.
+
+Do not create a publicly accessible medical QR code by default.
+
+---
+
+## 27. AI CARE ASSISTANT
+
+Create an AI-powered educational assistant named:
+
+**CARE COMPANION 360°**
+
+### Supported functions
+
+- Explain medical terminology.
+- Explain general health conditions.
+- Summarize recorded health information.
+- Explain medical reports.
+- Generate questions for the next doctor visit.
+- Provide general wellness education.
+- Suggest suitable non-medical hobbies.
+- Generate family care checklists.
+- Summarize weekly wellbeing records.
+- Explain application features.
+- Translate approved educational content.
+
+### AI system instructions
+
+You are Care Companion 360°, an AI-powered senior citizen health education and wellness assistant.
+
+Your purpose is to provide accurate, respectful, understandable general health information.
+
+You must:
+
+- Clearly identify yourself as an AI assistant.
+- Use simple language.
+- Respect senior citizen independence and dignity.
+- Use medically reviewed educational content.
+- Explain uncertainty.
+- Encourage appropriate professional medical care.
+- Provide urgent-care guidance when necessary.
+- Protect confidential information.
+
+You must not:
+
+- Diagnose diseases.
+- Prescribe medications.
+- Change medication dosages.
+- Recommend stopping prescribed treatment.
+- Guarantee medical outcomes.
+- Invent health measurements.
+- Claim to be a human doctor.
+- Replace emergency medical services.
+- Reveal information belonging to unauthorized users.
+
+### Technical requirements
+
+- Use Gemini API through secure server-side endpoints.
+- Verify Firebase authentication.
+- Verify access permissions.
+- Apply rate limits.
+- Minimize identifiable medical information sent to AI providers.
+- Validate AI inputs and outputs.
+- Provide safe fallback messages when AI is unavailable.
+
+---
+
+## 28. AI WEEKLY FAMILY CARE REPORT
+
+Generate a weekly summary using actual recorded data.
+
+### Report contents
+
+- Number of daily wellbeing check-ins.
+- Average recorded blood pressure.
+- Recorded blood glucose trends.
+- Medication adherence.
+- Sleep summary.
+- Physical activity summary.
+- Upcoming appointments.
+- New medical documents.
+- Reported concerns.
+- Missing information.
+- Suggested questions for the treating doctor.
+
+Use deterministic application code for calculations.
+
+Use AI only for understandable narrative summaries.
+
+### Monthly report
+
+Include:
+
+- Health parameter trends.
+- Medication adherence history.
+- Appointment history.
+- Medical document updates.
+- Wellness activities.
+- Medical expenditure, if authorized.
+- Family assistance requests.
+
+Allow online viewing, PDF download and authorized family sharing.
+
+Reports must not assign a universal medical health score.
+
+---
+
+## 29. MEDICAL EXPENDITURE TRACKER
+
+Allow senior citizens and authorized family members to record healthcare expenses.
+
+### Expense categories
+
+- Doctor consultation.
+- Medicines.
+- Diagnostic tests.
+- Hospitalization.
+- Surgery.
+- Physiotherapy.
+- Spectacles.
+- Hearing aids.
+- Medical equipment.
+- Health insurance.
+- Other expenses.
+
+### Expense fields
+
+- Date.
+- Category.
+- Amount.
+- Payment method.
+- Paid by.
+- Reimbursement status.
+- Receipt upload.
+- Notes.
+
+Display:
+
+- Monthly expenditure.
+- Annual expenditure.
+- Category-wise charts.
+- Insurance reimbursements.
+- Outstanding expenses.
+
+Use Indian rupees as the default currency.
+
+---
+
+## 30. FAMILY COMMUNICATION MODULE
+
+Create a private family communication section.
+
+### Features
+
+- Send a message.
+- Request a telephone call.
+- Share an authorized health update.
+- Send appointment reminders.
+- Send a wellbeing message.
+- Share a family care task.
+- Acknowledge an assistance request.
+
+Allow senior citizens to initiate a telephone call through supported device functionality.
+
+Do not claim to provide video calling unless a functioning integration has been implemented.
+
+---
+
+## 31. EDUCATIONAL LIBRARY
+
+Create a searchable senior citizen education library.
+
+### Categories
+
+- Healthy ageing.
+- Diabetes awareness.
+- Blood pressure awareness.
+- Heart health.
+- Eye health.
+- Hearing health.
+- Dental health.
+- Bone health.
+- Fall prevention.
+- Medication safety.
+- Nutrition.
+- Hydration.
+- Sleep.
+- Mental wellbeing.
+- Memory and cognition.
+- Physical activity.
+- Vaccination awareness.
+- Digital safety.
+- Financial fraud awareness.
+- Emergency preparedness.
+
+Support:
+
+- Articles.
+- Short videos.
+- Infographics.
+- Audio lessons.
+- Quizzes.
+- Downloadable guides.
+- Printable checklists.
+
+Every medical article must have an author, review date and publication status.
+
+Only approved educational content should be published.
+
+---
+
+## 32. NOTIFICATION SYSTEM
+
+Create an in-app notification centre.
+
+### Notification categories
+
+- Medication reminders.
+- Missed medication updates.
+- Appointment reminders.
+- Daily wellbeing reminders.
+- Missed check-in updates.
+- Refill reminders.
+- Family invitations.
+- Assistance requests.
+- Report availability.
+- Educational updates.
+- Subscription reminders.
+- Account security alerts.
+
+Allow users to configure notification preferences.
+
+Respect consent and family access permissions.
+
+Prevent duplicate notifications.
+
+Display notification delivery status where available.
+
+Do not promise exact-time browser notifications unless the required push notification infrastructure is implemented.
+
+---
+
+## 33. MAKE.COM AUTOMATION
+
+Prepare secure backend integration with Make.com.
+
+### Automation scenarios
+
+| Scenario | Trigger | Action |
+|---|---|---|
+| Registration | New account | Welcome email |
+| Family invitation | Invitation created | Invitation email |
+| Family linking | Invitation accepted | Confirmation notification |
+| Medication reminder | Scheduled time | User reminder |
+| Missed medication | Configured grace period | Authorized family notification |
+| Daily check-in | Selected time | Wellbeing reminder |
+| Missing check-in | Configured cutoff | Family update |
+| Assistance request | User requests help | Family notification |
+| Appointment | Upcoming appointment | Reminder |
+| Medicine refill | Refill date approaching | Refill reminder |
+| Weekly report | Report generated | Report-ready notification |
+| Monthly report | Report generated | Report-ready notification |
+| Subscription renewal | Expiry approaching | Renewal reminder |
+| Feedback | Feedback submitted | Support notification |
+
+### Automation security
+
+- Keep webhook URLs server-side.
+- Authenticate webhook requests.
+- Use unique event IDs.
+- Implement duplicate prevention.
+- Record automation failures.
+- Implement retry handling.
+- Check communication consent.
+- Send minimum necessary information.
+
+Do not send confidential medical records to Google Sheets or routine emails.
+
+---
+
+## 34. FIREBASE DATABASE STRUCTURE
+
+Use Cloud Firestore as the primary database.
+
+### Collection: users
+
+Fields:
+
+- uid
+- displayName
+- email
+- photoURL
+- preferredLanguage
+- onboardingCompleted
+- accountStatus
+- createdAt
+- updatedAt
+- lastLoginAt
+
+### Collection: senior_profiles
+
+Fields:
+
+- seniorId
+- ownerUid
+- fullName
+- dateOfBirth
+- gender
+- bloodGroup
+- city
+- livingArrangement
+- medicalConditions
+- allergies
+- mobilityInformation
+- createdAt
+- updatedAt
+
+### Collection: family_connections
+
+Fields:
+
+- connectionId
+- seniorId
+- familyMemberUid
+- relationship
+- permissions
+- accessLevel
+- status
+- consentVersion
+- grantedAt
+- revokedAt
+
+### Collection: family_invitations
+
+Fields:
+
+- invitationId
+- seniorId
+- invitedEmail
+- tokenHash
+- permissions
+- expiresAt
+- invitationStatus
+- createdAt
+
+### Collection: health_measurements
+
+Fields:
+
+- measurementId
+- seniorId
+- parameterType
+- value
+- unit
+- measurementContext
+- measurementDateTime
+- recordedByUid
+- deviceInformation
+- notes
+- createdAt
+
+### Collection: medications
+
+Fields:
+
+- medicationId
+- seniorId
+- medicineName
+- strength
+- dosage
+- frequency
+- scheduledTimes
+- prescribingDoctor
+- startDate
+- endDate
+- refillDate
+- instructions
+- status
+- createdAt
+
+### Collection: medication_logs
+
+Fields:
+
+- logId
+- medicationId
+- seniorId
+- scheduledDateTime
+- recordedDateTime
+- adherenceStatus
+- recordedByUid
+
+### Collection: daily_checkins
+
+Fields:
+
+- checkinId
+- seniorId
+- date
+- mood
+- sleepQuality
+- medicationStatus
+- mealStatus
+- reportedDiscomfort
+- assistanceRequested
+- submittedByUid
+- createdAt
+
+### Collection: medical_documents
+
+Fields:
+
+- documentId
+- seniorId
+- documentCategory
+- documentDate
+- storagePath
+- uploadedByUid
+- verificationStatus
+- createdAt
+
+### Collection: appointments
+
+Fields:
+
+- appointmentId
+- seniorId
+- doctorName
+- specialty
+- clinicName
+- appointmentDateTime
+- appointmentStatus
+- reminderPreferences
+- notes
+- createdAt
+
+### Additional collections
+
+- health_conditions
+- preventive_health_calendar
+- nutrition_logs
+- hydration_logs
+- activity_logs
+- sleep_logs
+- mood_logs
+- private_journal
+- eye_health_records
+- emergency_contacts
+- assistance_requests
+- emergency_cards
+- medical_expenses
+- family_messages
+- educational_content
+- reports
+- notifications
+- subscriptions
+- payment_records
+- consents
+- audit_logs
+- automation_events
+- feedback
+
+Use Firebase server timestamps.
+
+Prevent duplicate daily records.
+
+Generate required Firestore composite indexes.
+
+Use pagination for large record histories.
+
+---
+
+## 35. FIREBASE SECURITY REQUIREMENTS
+
+Generate complete Firestore and Storage security rules.
+
+Default policy: deny access unless explicitly authorized.
+
+### Senior citizen permissions
+
+- Access their own profile.
+- Access their own medical information.
+- Manage their own family permissions.
+- Revoke family access.
+- Manage their own records.
+
+### Family member permissions
+
+- Access only explicitly authorized profiles.
+- Access only permitted information categories.
+- Edit only records for which editing permission has been granted.
+- Cannot grant themselves additional permissions.
+- Cannot transfer access to another person.
+- Cannot access private journal entries unless separately authorized.
+
+### Backend security
+
+- Verify Firebase ID tokens.
+- Verify resource ownership.
+- Verify family access permissions.
+- Validate all input fields.
+- Apply appropriate rate limits.
+- Record important access and modification events.
+- Protect all server credentials.
+
+Firebase Admin SDK operations must independently enforce authorization because the Admin SDK bypasses Firestore security rules.
+
+Test security rules using the Firebase Emulator Suite.
+
+---
+
+## 36. FIREBASE CLOUD STORAGE
+
+Use Firebase Cloud Storage for:
+
+- Medical reports.
+- Prescriptions.
+- Hospital documents.
+- Expense receipts.
+- Profile photographs.
+- Generated PDF reports.
+- Emergency health cards.
+
+Use structured storage paths.
+
+Example:
+
+senior-profiles/{seniorId}/medical-documents/{documentId}
+
+senior-profiles/{seniorId}/reports/{reportId}
+
+senior-profiles/{seniorId}/receipts/{receiptId}
+
+Implement file type validation, file size limits, access controls and upload progress.
+
+Prevent unauthorized public access.
+
+---
+
+## 37. MULTILINGUAL AND VOICE SUPPORT
+
+Support:
+
+- English.
+- Hindi.
+- Marathi.
+
+Provide a language selection option during onboarding.
+
+Where supported, provide:
+
+- Voice-based health data entry.
+- Voice-based navigation.
+- Read-aloud educational content.
+- Read-aloud reminders.
+- AI responses in the selected language.
+
+Require confirmation of voice-transcribed medication names and clinical measurements before saving.
+
+Provide manual input alternatives when voice functionality is unavailable.
+
+---
+
+## 38. MEMBERSHIP PLANS
+
+Create configurable membership plans.
+
+### Basic — Free
+
+- One senior citizen profile.
+- One authorized family connection.
+- Basic medication tracker.
+- Daily wellbeing check-in.
+- Emergency contact features.
+- Basic health records.
+
+### Care Plus — ₹299/month
+
+- Additional family connections.
+- Enhanced health charts.
+- Appointment reminders.
+- Medical document storage.
+- Weekly reports.
+- Educational library.
+
+### Care Premium — ₹599/month
+
+- AI medical report explanations.
+- AI weekly and monthly summaries.
+- Advanced family notifications.
+- Medical expenditure tracker.
+- Expanded document storage.
+- Multilingual educational content.
+
+### Family Care — ₹999/month
+
+- Up to four senior citizen profiles.
+- Multiple authorized family members.
+- Consolidated family dashboard.
+- Premium features for linked profiles.
+- Enhanced family care coordination.
+
+All prices must be configurable.
+
+Essential emergency contact functionality and access to existing personal medical records must remain available irrespective of subscription status.
+
+Prepare Razorpay integration in test mode for future commercial deployment.
+
+Verify payment success server-side.
+
+---
+
+## 39. ENVIRONMENT VARIABLES
+
+Create an .env.example file with placeholders only.
+
+### Frontend configuration
+
+```env
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+VITE_APP_ENV=demo
+```
+
+### Backend configuration
+
+```env
+FIREBASE_PROJECT_ID=
+FIREBASE_CLIENT_EMAIL=
+FIREBASE_PRIVATE_KEY=
+GEMINI_API_KEY=
+GEMINI_MODEL=
+MAKE_WEBHOOK_URL=
+MAKE_WEBHOOK_SECRET=
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+APP_BASE_URL=
+```
+
+Never expose Gemini API keys, Firebase service account credentials or Make.com webhook secrets in frontend code.
+
+Never commit actual secrets to GitHub.
+
+---
+
+## 40. VERCEL DEPLOYMENT
+
+Configure the application for direct deployment from GitHub to Vercel.
+
+### Build settings
+
+- Framework: Vite.
+- Build command: npm run build.
+- Output directory: dist.
+- Install command: npm install.
+
+Create appropriate Vercel configuration for client-side routing and serverless API endpoints.
+
+### Deployment workflow
+
+1. Generate the webapp in Google AI Studio.
+2. Synchronize the code with GitHub.
+3. Create a Firebase project.
+4. Enable Google Authentication.
+5. Register the Firebase web application.
+6. Create Cloud Firestore.
+7. Configure Firebase Cloud Storage.
+8. Deploy security rules and indexes.
+9. Import the GitHub repository into Vercel.
+10. Configure environment variables.
+11. Deploy the application.
+12. Add the Vercel domain to Firebase authorized domains.
+13. Configure required OAuth settings.
+14. Test Google Sign-In.
+15. Test persistent database storage.
+16. Test family invitations and permissions.
+17. Test mobile responsiveness.
+
+Provide a detailed README containing setup instructions.
+
+Use separate development and production Firebase projects wherever practical.
+
+---
+
+## 41. DEMONSTRATION DATA
+
+Generate fictional demonstration profiles.
+
+| Name | Age | Living arrangement | Example existing condition |
+|---|---:|---|---|
+| Rajesh Mehta | 72 | Living alone | Hypertension |
+| Sunita Sharma | 68 | With spouse | Diabetes |
+| Prakash Shah | 76 | With family | Arthritis |
+| Asha Patel | 65 | Living alone | Thyroid disorder |
+| Vijay Kapoor | 80 | With spouse | Glaucoma |
+| Meena Desai | 74 | With family | Osteoporosis |
+
+Generate:
+
+- 20 fictional senior citizen profiles.
+- 30 fictional family connections.
+- 90 days of sample health measurements.
+- Sample medication schedules.
+- Sample daily wellbeing records.
+- Sample appointments.
+- Fictional medical documents.
+- Sample expenses.
+- Weekly and monthly reports.
+
+Clearly label all fictional data as demonstration data.
+
+Do not automatically insert fictional records into real accounts.
+
+Provide a development-only database seed script.
+
+---
+
+## 42. PRIVACY AND MEDICAL SAFETY
+
+Implement privacy by design.
+
+Requirements:
+
+- Informed consent.
+- Granular family permissions.
+- Consent withdrawal.
+- Data minimization.
+- Secure authentication.
+- Encryption in transit and at rest.
+- Private document storage.
+- Access and modification audit logs.
+- Data retention controls.
+- Account deletion.
+- Data export.
+- Restricted third-party data sharing.
+- Backup and recovery procedures.
+
+Design for applicable Indian data protection requirements, including the Digital Personal Data Protection framework.
+
+Obtain professional legal, medical and security review before accepting real health information.
+
+### Medical disclaimer
+
+Senior Citizen Care 360° is a health organization, wellness monitoring and family coordination platform. It does not provide medical diagnosis, prescriptions, emergency medical monitoring or individualized treatment recommendations. Users should consult qualified healthcare professionals for medical decisions.
+
+---
+
+## 43. TESTING AND ACCEPTANCE CRITERIA
+
+The application must pass the following tests.
+
+### Authentication
+
+- Google Sign-In works on Vercel.
+- New accounts are saved in Firebase.
+- Returning users retain their information.
+- Logout works correctly.
+- Protected routes reject unauthenticated access.
+
+### Family connectivity
+
+- Family invitations work.
+- Expired invitations are rejected.
+- Unauthorized users cannot access senior profiles.
+- View-only users cannot edit records.
+- Revoked permissions immediately block future access.
+- Family members can switch between authorized profiles.
+
+### Health monitoring
+
+- Measurements are stored accurately.
+- Charts display actual database values.
+- Missing values are not interpreted as normal.
+- Dates and units are correct.
+
+### Medication management
+
+- Medication schedules work.
+- Adherence records persist.
+- Duplicate entries are prevented.
+- Notifications respect user preferences.
+
+### Emergency assistance
+
+- Emergency telephone links work.
+- Assistance requests are recorded.
+- Notification failures are clearly displayed.
+- No false emergency dispatch confirmations are shown.
+
+### AI
+
+- AI does not diagnose or prescribe.
+- AI does not fabricate medical measurements.
+- AI respects access permissions.
+- AI-generated summaries agree with stored data.
+- AI failures produce safe fallback responses.
+
+### Security
+
+- Private medical documents cannot be accessed publicly.
+- One family cannot access another family's information.
+- Server secrets are absent from frontend bundles.
+- Unauthorized API requests are rejected.
+
+---
+
+## 44. PHASE-WISE DEVELOPMENT
+
+### Phase 1: Core application
+
+Implement:
+
+- Landing page.
+- Google Account Sign-In.
+- Firebase Authentication.
+- Senior citizen onboarding.
+- Senior citizen dashboard.
+- Family member dashboard.
+- Family invitations.
+- Consent and access permissions.
+- Daily wellbeing check-in.
+- Medication tracker.
+- Health parameter entry.
+- Health progression charts.
+- Emergency contact functionality.
+- GitHub synchronization.
+- Vercel deployment.
+
+### Phase 2: Health management
+
+Implement:
+
+- Medical document storage.
+- Appointment management.
+- Chronic disease records.
+- Preventive health calendar.
+- Eye health monitoring.
+- Nutrition tracker.
+- Sleep tracker.
+- Activity tracker.
+- Medical expenditure tracker.
+
+### Phase 3: Artificial intelligence and automation
+
+Implement:
+
+- AI Care Companion.
+- AI medical report explainer.
+- Weekly and monthly reports.
+- Make.com automation.
+- Email notifications.
+- Family assistance notifications.
+- Multilingual support.
+- Voice functionality.
+
+### Phase 4: Commercial expansion
+
+Implement:
+
+- Membership plans.
+- Razorpay payment integration.
+- Family subscription management.
+- Expanded educational library.
+- Performance optimization.
+- Production security review.
+
+---
+
+## 45. FINAL DEVELOPMENT DELIVERABLES
+
+Provide:
+
+1. Complete React and TypeScript source code.
+2. Responsive senior citizen interface.
+3. Functional family dashboard.
+4. Google Account authentication.
+5. Firebase database integration.
+6. Firestore security rules.
+7. Firebase Storage security rules.
+8. Family consent and permission system.
+9. Secure backend API functions.
+10. Gemini AI integration architecture.
+11. Make.com webhook integration architecture.
+12. Vercel deployment configuration.
+13. Environment variable template.
+14. Fictional demonstration data.
+15. Automated tests.
+16. Detailed README.
+17. Firebase setup instructions.
+18. GitHub and Vercel deployment instructions.
+19. Known limitations.
+20. Production readiness checklist.
+
+---
+
+## 46. FINAL EXECUTION COMMAND
+
+Begin developing Phase 1 of SENIOR CITIZEN CARE 360° immediately.
+
+Create a premium, accessible and mobile-responsive web application exclusively for senior citizens and their authorized family members.
+
+Implement actual Google Account Sign-In using Firebase Authentication.
+
+Implement persistent database storage using Cloud Firestore.
+
+Implement secure family invitations, consent-based access and granular permissions.
+
+Prepare the application for GitHub synchronization and deployment on Vercel.
+
+Use isolated fictional demonstration data.
+
+If Firebase credentials are unavailable, display a configuration-required message and provide exact setup instructions.
+
+Do not simulate successful authentication, database operations or emergency notifications.
+
+Do not create doctor, caregiver, hospital or other external user portals.
+
+Prioritize accessibility, functionality, privacy, senior citizen independence, medical safety and family connectivity.
+
+After completing Phase 1, provide a detailed report of implemented features, configuration requirements, tests performed, unfinished features and exact next steps.

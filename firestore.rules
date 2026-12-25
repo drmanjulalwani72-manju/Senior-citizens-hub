@@ -51,6 +51,7 @@ service cloud.firestore {
 
     function canFamilyRead(seniorId, permKey) {
       return hasActiveFamilyConnection(seniorId)
+        && permKey in get(connectionPath(seniorId)).data.permissions
         && get(connectionPath(seniorId)).data.permissions[permKey] == true;
     }
 
@@ -58,6 +59,7 @@ service cloud.firestore {
       return isEmailVerified()
         && hasActiveFamilyConnection(seniorId)
         && get(connectionPath(seniorId)).data.accessLevel == 'edit'
+        && permKey in get(connectionPath(seniorId)).data.permissions
         && get(connectionPath(seniorId)).data.permissions[permKey] == true;
     }
 
@@ -68,14 +70,20 @@ service cloud.firestore {
     function isValidPermissionsMap(perms) {
       return perms is map
         && perms.keys().hasAll(['profile', 'medications', 'measurements', 'appointments', 'checkins', 'emergency', 'eyeHealth'])
-        && perms.keys().hasOnly(['profile', 'medications', 'measurements', 'appointments', 'checkins', 'emergency', 'eyeHealth'])
+        && perms.keys().hasOnly([
+          'profile', 'medications', 'measurements', 'appointments', 'checkins',
+          'emergency', 'eyeHealth', 'documents', 'expenses', 'reports'
+        ])
         && perms.profile is bool
         && perms.medications is bool
         && perms.measurements is bool
         && perms.appointments is bool
         && perms.checkins is bool
         && perms.emergency is bool
-        && perms.eyeHealth is bool;
+        && perms.eyeHealth is bool
+        && (!('documents' in perms) || perms.documents is bool)
+        && (!('expenses' in perms) || perms.expenses is bool)
+        && (!('reports' in perms) || perms.reports is bool);
     }
 
     // -------------------------------------------------------------------------
@@ -89,8 +97,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'displayName', 'email', 'photoURL', 'role', 'easyMode',
-          'textSize', 'highContrast', 'onboardingCompleted', 'accountStatus',
-          'consentAcceptedAt', 'createdAt', 'updatedAt', 'lastLoginAt'
+          'textSize', 'highContrast', 'membershipPlan', 'onboardingCompleted',
+          'accountStatus', 'consentAcceptedAt', 'createdAt', 'updatedAt', 'lastLoginAt'
         ])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
@@ -101,6 +109,7 @@ service cloud.firestore {
         && data.easyMode is bool
         && data.textSize in ['normal', 'large', 'xlarge']
         && data.highContrast is bool
+        && (!('membershipPlan' in data) || data.membershipPlan in ['basic', 'care_plus', 'care_premium', 'family_care'])
         && data.onboardingCompleted is bool
         && data.accountStatus in ['active', 'deletion_requested']
         && (!('consentAcceptedAt' in data) || data.consentAcceptedAt is timestamp)
@@ -119,7 +128,7 @@ service cloud.firestore {
           'mobilityNotes', 'visionNotes', 'hearingNotes', 'primaryContactName',
           'primaryContactRelation', 'primaryContactPhone', 'secondaryContactName',
           'secondaryContactPhone', 'preferredHospital', 'treatingPhysician',
-          'emergencyAddress', 'hydrationTargetMl', 'createdAt', 'updatedAt'
+          'emergencyAddress', 'hydrationTargetMl', 'fluidRestricted', 'createdAt', 'updatedAt'
         ])
         && data.seniorId == seniorId
         && data.ownerUid == seniorId
@@ -145,6 +154,7 @@ service cloud.firestore {
         && isValidOptionalString(data, 'treatingPhysician', 160)
         && isValidOptionalString(data, 'emergencyAddress', 300)
         && (!('hydrationTargetMl' in data) || (data.hydrationTargetMl is number && data.hydrationTargetMl >= 0 && data.hydrationTargetMl <= 6000))
+        && (!('fluidRestricted' in data) || data.fluidRestricted is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -391,6 +401,124 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidMedicalDocument(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'title', 'category', 'examDate', 'uploadedByUid',
+          'uploadedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'title', 'category', 'examDate', 'doctorOrHospital',
+          'fileName', 'mimeType', 'storagePath', 'downloadUrl', 'extractedText',
+          'aiExplanation', 'uploadedByUid', 'uploadedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.examDate is string && data.examDate.size() >= 8 && data.examDate.size() <= 20
+        && isValidOptionalString(data, 'doctorOrHospital', 140)
+        && isValidOptionalString(data, 'fileName', 200)
+        && isValidOptionalString(data, 'mimeType', 80)
+        && isValidOptionalString(data, 'storagePath', 300)
+        && isValidOptionalString(data, 'downloadUrl', 1000)
+        && isValidOptionalString(data, 'extractedText', 4000)
+        && isValidOptionalString(data, 'aiExplanation', 4000)
+        && isValidId(data.uploadedByUid)
+        && data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChronicCondition(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'conditionName', 'status', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'conditionName', 'diagnosedDate', 'treatingDoctor',
+          'monitoringNotes', 'status', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && data.conditionName is string && data.conditionName.size() >= 1 && data.conditionName.size() <= 100
+        && isValidOptionalString(data, 'diagnosedDate', 20)
+        && isValidOptionalString(data, 'treatingDoctor', 120)
+        && isValidOptionalString(data, 'monitoringNotes', 400)
+        && data.status in ['Active', 'Managed', 'In Review']
+        && isValidId(data.recordedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPreventiveExam(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'examCategory', 'nextExamDate', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'examCategory', 'lastExamDate', 'nextExamDate',
+          'doctorNotes', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && data.examCategory is string && data.examCategory.size() >= 1 && data.examCategory.size() <= 80
+        && isValidOptionalString(data, 'lastExamDate', 20)
+        && data.nextExamDate is string && data.nextExamDate.size() >= 8 && data.nextExamDate.size() <= 20
+        && isValidOptionalString(data, 'doctorNotes', 300)
+        && isValidId(data.recordedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWellnessLog(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'logType', 'dateKey', 'title', 'recordedByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'logType', 'dateKey', 'title', 'numericValue', 'unit',
+          'quality', 'discomfortReported', 'notes', 'recordedByUid', 'createdAt'
+        ])
+        && data.seniorId == seniorId
+        && data.logType in ['hydration', 'nutrition', 'activity', 'sleep', 'hobby']
+        && data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && (!('numericValue' in data) || (data.numericValue is number && data.numericValue >= 0 && data.numericValue <= 100000))
+        && isValidOptionalString(data, 'unit', 24)
+        && isValidOptionalString(data, 'quality', 40)
+        && (!('discomfortReported' in data) || data.discomfortReported is bool)
+        && isValidOptionalString(data, 'notes', 300)
+        && isValidId(data.recordedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPrivateJournal(data, seniorId) {
+      return data.keys().hasAll(['seniorId', 'dateKey', 'moodLabel', 'entryText', 'createdAt'])
+        && data.keys().hasOnly(['seniorId', 'dateKey', 'moodLabel', 'gratitudeNote', 'entryText', 'createdAt'])
+        && data.seniorId == seniorId
+        && data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.moodLabel is string && data.moodLabel.size() >= 1 && data.moodLabel.size() <= 40
+        && isValidOptionalString(data, 'gratitudeNote', 300)
+        && data.entryText is string && data.entryText.size() >= 1 && data.entryText.size() <= 1500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMedicalExpense(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'expenseDate', 'category', 'amountInr', 'paymentMethod',
+          'paidBy', 'reimbursementStatus', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'expenseDate', 'category', 'amountInr', 'paymentMethod',
+          'paidBy', 'reimbursementStatus', 'notes', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && data.expenseDate is string && data.expenseDate.size() >= 8 && data.expenseDate.size() <= 20
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 50
+        && data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 100000000
+        && data.paymentMethod in ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Insurance']
+        && data.paidBy in ['Self', 'Family Member', 'Insurance']
+        && data.reimbursementStatus in ['Not Claimed', 'Pending', 'Reimbursed']
+        && isValidOptionalString(data, 'notes', 250)
+        && isValidId(data.recordedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Collection: /users/{userId}
     // -------------------------------------------------------------------------
@@ -414,7 +542,8 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'photoURL', 'easyMode', 'textSize', 'highContrast',
-            'onboardingCompleted', 'accountStatus', 'consentAcceptedAt', 'updatedAt', 'lastLoginAt'
+            'membershipPlan', 'onboardingCompleted', 'accountStatus',
+            'consentAcceptedAt', 'updatedAt', 'lastLoginAt'
           ])
           || (
             existing().onboardingCompleted == false
@@ -547,7 +676,7 @@ service cloud.firestore {
           'visionNotes', 'hearingNotes', 'primaryContactName', 'primaryContactRelation',
           'primaryContactPhone', 'secondaryContactName', 'secondaryContactPhone',
           'preferredHospital', 'treatingPhysician', 'emergencyAddress',
-          'hydrationTargetMl', 'updatedAt'
+          'hydrationTargetMl', 'fluidRestricted', 'updatedAt'
         ]);
 
       // Subcollection: health_measurements
@@ -731,6 +860,118 @@ service cloud.firestore {
             (isSeniorOwner(seniorId) && incoming().senderRole == 'senior')
             || (hasActiveFamilyConnection(seniorId) && incoming().senderRole == 'family')
           );
+      }
+
+      // Subcollection: medical_documents
+      match /medical_documents/{docId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(docId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'documents'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'documents'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(docId)
+          && isValidMedicalDocument(incoming(), seniorId)
+          && incoming().uploadedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'documents'));
+        allow update: if isEmailVerified() && isValidId(seniorId) && isValidId(docId)
+          && isValidMedicalDocument(incoming(), seniorId)
+          && incoming().seniorId == existing().seniorId
+          && incoming().uploadedByUid == existing().uploadedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'examDate', 'doctorOrHospital',
+            'extractedText', 'aiExplanation', 'updatedAt'
+          ])
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'documents'));
+        allow delete: if isEmailVerified() && isValidId(seniorId) && isValidId(docId)
+          && isSeniorOwner(seniorId);
+      }
+
+      // Subcollection: health_conditions
+      match /health_conditions/{conditionId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(conditionId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'profile'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'profile'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(conditionId)
+          && isValidChronicCondition(incoming(), seniorId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'profile'));
+        allow delete: if isEmailVerified() && isValidId(seniorId) && isValidId(conditionId)
+          && isSeniorOwner(seniorId);
+      }
+
+      // Subcollection: preventive_calendar
+      match /preventive_calendar/{examId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(examId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'appointments'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'appointments'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(examId)
+          && isValidPreventiveExam(incoming(), seniorId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'appointments'));
+        allow delete: if isEmailVerified() && isValidId(seniorId) && isValidId(examId)
+          && isSeniorOwner(seniorId);
+      }
+
+      // Subcollection: wellness_logs (hydration, nutrition, activity, sleep, hobby)
+      match /wellness_logs/{logId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(logId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'checkins'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'checkins'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(logId)
+          && isValidWellnessLog(incoming(), seniorId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'checkins'));
+        allow delete: if isEmailVerified() && isValidId(seniorId) && isValidId(logId)
+          && isSeniorOwner(seniorId);
+      }
+
+      // Subcollection: private_journal (STRICTLY senior owner only - never shared with family)
+      match /private_journal/{entryId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(entryId)
+          && isSeniorOwner(seniorId);
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && isSeniorOwner(seniorId);
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(entryId)
+          && isSeniorOwner(seniorId)
+          && isValidPrivateJournal(incoming(), seniorId)
+          && incoming().createdAt == request.time;
+        allow delete: if isEmailVerified() && isValidId(seniorId) && isValidId(entryId)
+          && isSeniorOwner(seniorId);
+      }
+
+      // Subcollection: medical_expenses
+      match /medical_expenses/{expenseId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(expenseId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'expenses'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'expenses'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(expenseId)
+          && isValidMedicalExpense(incoming(), seniorId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'expenses'));
+        allow update: if isEmailVerified() && isValidId(seniorId) && isValidId(expenseId)
+          && isValidMedicalExpense(incoming(), seniorId)
+          && incoming().seniorId == existing().seniorId
+          && incoming().recordedByUid == existing().recordedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['reimbursementStatus', 'notes', 'updatedAt'])
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'expenses'));
+        allow delete: if isEmailVerified() && isValidId(seniorId) && isValidId(expenseId)
+          && isSeniorOwner(seniorId);
       }
     }
   }

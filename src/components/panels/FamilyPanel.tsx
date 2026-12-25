@@ -42,11 +42,14 @@ interface FamilyPanelProps {
 
 const PERM_LABELS: Array<{ key: keyof FamilyPermissions; label: string }> = [
   { key: 'profile', label: 'Health Profile' },
-  { key: 'checkins', label: 'Daily Check-Ins' },
+  { key: 'checkins', label: 'Daily Check-Ins & Wellness' },
   { key: 'medications', label: 'Medicines' },
   { key: 'measurements', label: 'Vitals & Charts' },
   { key: 'eyeHealth', label: 'Eye Health' },
-  { key: 'appointments', label: 'Appointments' },
+  { key: 'appointments', label: 'Appointments & Calendar' },
+  { key: 'documents', label: 'Medical Documents' },
+  { key: 'expenses', label: 'Medical Expenses' },
+  { key: 'reports', label: 'Weekly & Monthly Reports' },
   { key: 'emergency', label: 'Emergency Alerts' },
 ];
 

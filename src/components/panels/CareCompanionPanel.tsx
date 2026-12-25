@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { FileText, Send, Sparkles, Volume2 } from 'lucide-react';
+import { FileText, Mic, MicOff, Printer, Send, Sparkles, Volume2 } from 'lucide-react';
 import { useAccessibility } from '../../context/AccessibilityContext';
-import { computeWeeklySummaryMetrics } from '../../lib/careStore';
+import { computePeriodSummaryMetrics } from '../../lib/careStore';
 import type { SeniorDataset } from '../../types/care';
 
 interface CareCompanionPanelProps {
@@ -26,16 +26,61 @@ export function CareCompanionPanel({ dataset, getIdToken }: CareCompanionPanelPr
   const [turns, setTurns] = useState<ChatTurn[]>([
     {
       role: 'assistant',
-      text: 'Hello! I am Care Companion 360°, your AI health education assistant. Tap any question below or ask me something in simple words. (I provide general education only—I do not diagnose or prescribe.)',
+      text: 'Hello! I am Care Companion 360°, your AI health education assistant. Tap a question below, type, or use the microphone button. (I share general education only—I never diagnose or prescribe.)',
     },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const [weeklyNarrative, setWeeklyNarrative] = useState<string | null>(null);
+  // Voice input state (Web Speech API with manual fallback)
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+
+  // Weekly (7d) & Monthly (30d) Care Report state
+  const [reportPeriod, setReportPeriod] = useState<7 | 30>(7);
+  const [reportNarrative, setReportNarrative] = useState<string | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
 
-  const metrics = computeWeeklySummaryMetrics(dataset);
+  const metrics = computePeriodSummaryMetrics(dataset, reportPeriod);
+
+  const toggleVoiceInput = () => {
+    setVoiceNote(null);
+    const SpeechRec =
+      (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionInstance; webkitSpeechRecognition?: new () => SpeechRecognitionInstance })
+        .SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionInstance })
+        .webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setVoiceNote('Voice typing is not supported in this browser—please type your question below.');
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRec();
+      recognition.lang = 'en-IN';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      setListening(true);
+      recognition.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript || '';
+        if (transcript) {
+          setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+          setVoiceNote('Voice captured—review your question before tapping Ask.');
+        }
+        setListening(false);
+      };
+      recognition.onerror = () => {
+        setListening(false);
+        setVoiceNote('Could not capture voice—please type your question below.');
+      };
+      recognition.onend = () => setListening(false);
+      recognition.start();
+    } catch {
+      setListening(false);
+      setVoiceNote('Voice typing unavailable—please type your question below.');
+    }
+  };
 
   const askCompanion = async (question: string) => {
     const trimmed = question.trim();
@@ -44,6 +89,7 @@ export function CareCompanionPanel({ dataset, getIdToken }: CareCompanionPanelPr
     const updatedTurns: ChatTurn[] = [...turns, { role: 'user', text: trimmed }];
     setTurns(updatedTurns);
     setInput('');
+    setVoiceNote(null);
     setLoading(true);
 
     try {
@@ -85,7 +131,7 @@ export function CareCompanionPanel({ dataset, getIdToken }: CareCompanionPanelPr
     }
   };
 
-  const generateWeeklySummary = async () => {
+  const generateReportSummary = async () => {
     setSummaryLoading(true);
     try {
       const token = getIdToken ? await getIdToken() : null;
@@ -99,9 +145,9 @@ export function CareCompanionPanel({ dataset, getIdToken }: CareCompanionPanelPr
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Summary unavailable');
-      setWeeklyNarrative(data.summary);
+      setReportNarrative(data.summary);
     } catch {
-      setWeeklyNarrative(
+      setReportNarrative(
         `Summary based on recorded data (${metrics.periodLabel}): ${metrics.checkinCount} daily check-ins recorded${
           metrics.avgSystolic ? `, average BP ${metrics.avgSystolic}/${metrics.avgDiastolic} mmHg` : ''
         }${
@@ -117,31 +163,70 @@ export function CareCompanionPanel({ dataset, getIdToken }: CareCompanionPanelPr
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1F1B24]">
-          Care Companion 360°
+          Care Companion 360° &amp; Reports
         </h1>
         <p className="text-[#5B5366] text-base">
-          Short, clear health education answers—never diagnoses or prescribes.
+          Weekly &amp; monthly family care reports plus short, clear health education answers.
         </p>
       </div>
 
-      {/* Deterministic Weekly Care Summary */}
+      {/* Deterministic Weekly & Monthly Family Care Report */}
       <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <FileText className="w-5 h-5 text-[#00897B]" />
             <h2 className="font-display text-xl font-bold text-[#1F1B24]">
-              Weekly Care Summary ({metrics.periodLabel})
+              {reportPeriod === 7 ? 'Weekly Care Report' : 'Monthly Care Report'} ({metrics.periodLabel})
             </h2>
           </div>
-          <button
-            type="button"
-            disabled={summaryLoading}
-            onClick={generateWeeklySummary}
-            className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-[#EDE0F7] text-[#6A1B9A] text-sm font-semibold hover:opacity-90"
-          >
-            <Sparkles className="w-4 h-4" />
-            {summaryLoading ? 'Preparing...' : 'Plain-English Summary'}
-          </button>
+
+          <div className="no-print flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setReportPeriod(7);
+                setReportNarrative(null);
+              }}
+              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold border ${
+                reportPeriod === 7
+                  ? 'bg-[#6A1B9A] text-white border-[#6A1B9A]'
+                  : 'bg-[#FAF9F6] text-[#1F1B24] border-[#E5DFEC]'
+              }`}
+            >
+              Weekly (7d)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReportPeriod(30);
+                setReportNarrative(null);
+              }}
+              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold border ${
+                reportPeriod === 30
+                  ? 'bg-[#6A1B9A] text-white border-[#6A1B9A]'
+                  : 'bg-[#FAF9F6] text-[#1F1B24] border-[#E5DFEC]'
+              }`}
+            >
+              Monthly (30d)
+            </button>
+            <button
+              type="button"
+              disabled={summaryLoading}
+              onClick={generateReportSummary}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl bg-[#EDE0F7] text-[#6A1B9A] text-xs font-semibold hover:opacity-90"
+            >
+              <Sparkles className="w-4 h-4" />
+              {summaryLoading ? 'Preparing...' : 'AI Summary'}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC] text-xs font-semibold text-[#1F1B24]"
+            >
+              <Printer className="w-4 h-4" />
+              Print / PDF
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -167,28 +252,52 @@ export function CareCompanionPanel({ dataset, getIdToken }: CareCompanionPanelPr
               {metrics.adherenceRate !== null ? `${metrics.adherenceRate}%` : 'Unavailable'}
             </p>
           </div>
+          <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC]">
+            <p className="text-xs text-[#5B5366]">Avg Sleep</p>
+            <p className="font-mono-num text-lg font-bold text-[#1F1B24]">
+              {metrics.avgSleepHours ? `${metrics.avgSleepHours} hrs` : 'Unavailable'}
+            </p>
+          </div>
+          <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC]">
+            <p className="text-xs text-[#5B5366]">Activity Logged</p>
+            <p className="font-mono-num text-lg font-bold text-[#00897B]">
+              {metrics.activityMinutesTotal ? `${metrics.activityMinutesTotal} min` : '0 min'}
+            </p>
+          </div>
+          <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC]">
+            <p className="text-xs text-[#5B5366]">Reports Added</p>
+            <p className="font-mono-num text-lg font-bold text-[#1F1B24]">
+              {metrics.documentsUploaded ?? 0}
+            </p>
+          </div>
+          <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC]">
+            <p className="text-xs text-[#5B5366]">Medical Expenses</p>
+            <p className="font-mono-num text-lg font-bold text-[#6A1B9A]">
+              ₹{(metrics.totalExpensesInr ?? 0).toLocaleString('en-IN')}
+            </p>
+          </div>
         </div>
 
-        {weeklyNarrative && (
+        {reportNarrative && (
           <div className="p-4 rounded-xl bg-[#F7F2FC] border border-[#6A1B9A]/25 text-sm text-[#1F1B24] whitespace-pre-line">
             <div className="flex items-center justify-between mb-2">
               <span className="font-semibold text-[#6A1B9A]">AI Narrative Summary</span>
               <button
                 type="button"
-                onClick={() => speakText(weeklyNarrative)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#6A1B9A]"
+                onClick={() => speakText(reportNarrative)}
+                className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#6A1B9A]"
               >
                 <Volume2 className="w-4 h-4" />
                 Listen
               </button>
             </div>
-            {weeklyNarrative}
+            {reportNarrative}
           </div>
         )}
       </div>
 
-      {/* Chat Interface */}
-      <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6 space-y-5">
+      {/* Chat Interface with Voice Input */}
+      <div className="no-print bg-white border border-[#E5DFEC] rounded-2xl p-6 space-y-5">
         <div className="flex flex-wrap gap-2">
           {QUICK_PROMPTS.map((prompt) => (
             <button
@@ -233,6 +342,8 @@ export function CareCompanionPanel({ dataset, getIdToken }: CareCompanionPanelPr
           )}
         </div>
 
+        {voiceNote && <p className="text-xs font-medium text-[#00897B]">{voiceNote}</p>}
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -240,12 +351,25 @@ export function CareCompanionPanel({ dataset, getIdToken }: CareCompanionPanelPr
           }}
           className="flex gap-2"
         >
+          <button
+            type="button"
+            onClick={toggleVoiceInput}
+            title="Speak your question"
+            aria-label="Speak your question"
+            className={`min-w-[48px] min-h-[48px] rounded-xl border flex items-center justify-center shrink-0 ${
+              listening
+                ? 'bg-[#D32F2F] text-white border-[#D32F2F]'
+                : 'bg-[#FAF9F6] text-[#6A1B9A] border-[#E5DFEC]'
+            }`}
+          >
+            {listening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+          </button>
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask a simple health education question..."
-            className="flex-1 min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
+            className="flex-1 min-w-0 min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
           />
           <button
             type="submit"
@@ -259,4 +383,14 @@ export function CareCompanionPanel({ dataset, getIdToken }: CareCompanionPanelPr
       </div>
     </div>
   );
+}
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: { results?: ArrayLike<ArrayLike<{ transcript?: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
 }

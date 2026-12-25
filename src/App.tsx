@@ -12,23 +12,36 @@ import {
   acceptFamilyInvitation,
   acknowledgeAssistanceRequest,
   addAppointment,
+  addChronicCondition,
   addEyeHealthRecord,
   addHealthMeasurement,
+  addMedicalDocument,
+  addMedicalExpense,
   addMedication,
+  addPreventiveExam,
+  addPrivateJournalEntry,
+  addWellnessLog,
   completeUserOnboarding,
   createAssistanceRequest,
   createFamilyInvitation,
+  deleteMedicalDocument,
+  deletePrivateJournalEntry,
   getOrCreateUserAccount,
   getTodayDateKey,
   loadFamilyConnectionsForUser,
   loadSeniorDataset,
+  removeChronicCondition,
+  removeMedicalExpense,
   removeMedication,
+  removePreventiveExam,
   revokeFamilyInvitation,
   saveSeniorProfile,
   sendFamilyMessage,
   submitDailyCheckin,
   updateAppointmentStatus,
+  updateExpenseReimbursement,
   updateFamilyConnection,
+  updateMedicalDocument,
   updateUserPreferences,
   upsertMedicationLog,
 } from './lib/careStore';
@@ -48,6 +61,12 @@ const EMPTY_DATASET: SeniorDataset = {
   checkins: [],
   eyeRecords: [],
   appointments: [],
+  documents: [],
+  conditions: [],
+  preventiveExams: [],
+  wellnessLogs: [],
+  privateJournal: [],
+  expenses: [],
   assistanceRequests: [],
   messages: [],
   connections: [],
@@ -240,6 +259,7 @@ function CareAppShell() {
           currentUid={account.uid}
           currentName={account.displayName}
           currentEmail={account.email}
+          membershipPlan={account.membershipPlan}
           dataset={dataset}
           linkedConnections={linkedConnections}
           selectedConnection={selectedConnection}
@@ -346,6 +366,115 @@ function CareAppShell() {
               appointments: prev.appointments.map((a) => (a.id === id ? { ...a, status } : a)),
             }));
           }}
+          onAddDocument={async (entry, file, onProgress) => {
+            if (!activeSeniorId) return;
+            const saved = await addMedicalDocument(activeSeniorId, entry, file, onProgress);
+            setDataset((prev) => ({ ...prev, documents: [saved, ...prev.documents] }));
+          }}
+          onUpdateDocument={async (docId, updates) => {
+            if (!activeSeniorId) return;
+            await updateMedicalDocument(activeSeniorId, docId, updates);
+            setDataset((prev) => ({
+              ...prev,
+              documents: prev.documents.map((d) => (d.id === docId ? { ...d, ...updates } : d)),
+            }));
+          }}
+          onDeleteDocument={
+            account.role === 'senior'
+              ? async (docId) => {
+                  await deleteMedicalDocument(account.uid, docId);
+                  setDataset((prev) => ({
+                    ...prev,
+                    documents: prev.documents.filter((d) => d.id !== docId),
+                  }));
+                }
+              : undefined
+          }
+          onAddCondition={async (entry) => {
+            if (!activeSeniorId) return;
+            const saved = await addChronicCondition(activeSeniorId, entry);
+            setDataset((prev) => ({ ...prev, conditions: [saved, ...prev.conditions] }));
+          }}
+          onRemoveCondition={
+            account.role === 'senior'
+              ? async (id) => {
+                  await removeChronicCondition(account.uid, id);
+                  setDataset((prev) => ({
+                    ...prev,
+                    conditions: prev.conditions.filter((c) => c.id !== id),
+                  }));
+                }
+              : undefined
+          }
+          onAddPreventiveExam={async (entry) => {
+            if (!activeSeniorId) return;
+            const saved = await addPreventiveExam(activeSeniorId, entry);
+            setDataset((prev) => ({ ...prev, preventiveExams: [saved, ...prev.preventiveExams] }));
+          }}
+          onRemovePreventiveExam={
+            account.role === 'senior'
+              ? async (id) => {
+                  await removePreventiveExam(account.uid, id);
+                  setDataset((prev) => ({
+                    ...prev,
+                    preventiveExams: prev.preventiveExams.filter((e) => e.id !== id),
+                  }));
+                }
+              : undefined
+          }
+          onAddWellnessLog={async (entry) => {
+            if (!activeSeniorId) return;
+            const saved = await addWellnessLog(activeSeniorId, entry);
+            setDataset((prev) => ({ ...prev, wellnessLogs: [saved, ...prev.wellnessLogs] }));
+          }}
+          onAddJournalEntry={
+            account.role === 'senior'
+              ? async (entry) => {
+                  const saved = await addPrivateJournalEntry(account.uid, entry);
+                  setDataset((prev) => ({
+                    ...prev,
+                    privateJournal: [saved, ...prev.privateJournal],
+                  }));
+                }
+              : undefined
+          }
+          onDeleteJournalEntry={
+            account.role === 'senior'
+              ? async (id) => {
+                  await deletePrivateJournalEntry(account.uid, id);
+                  setDataset((prev) => ({
+                    ...prev,
+                    privateJournal: prev.privateJournal.filter((j) => j.id !== id),
+                  }));
+                }
+              : undefined
+          }
+          onAddExpense={async (entry) => {
+            if (!activeSeniorId) return;
+            const saved = await addMedicalExpense(activeSeniorId, entry);
+            setDataset((prev) => ({ ...prev, expenses: [saved, ...prev.expenses] }));
+          }}
+          onUpdateExpenseReimbursement={async (expId, status) => {
+            if (!activeSeniorId) return;
+            await updateExpenseReimbursement(activeSeniorId, expId, status);
+            setDataset((prev) => ({
+              ...prev,
+              expenses: prev.expenses.map((e) =>
+                e.id === expId ? { ...e, reimbursementStatus: status } : e
+              ),
+            }));
+          }}
+          onRemoveExpense={
+            account.role === 'senior'
+              ? async (id) => {
+                  await removeMedicalExpense(account.uid, id);
+                  setDataset((prev) => ({
+                    ...prev,
+                    expenses: prev.expenses.filter((e) => e.id !== id),
+                  }));
+                }
+              : undefined
+          }
           onSendMessage={async (text, messageType) => {
             if (!activeSeniorId) return;
             const saved = await sendFamilyMessage({
@@ -440,9 +569,11 @@ function CareAppShell() {
           }}
           onSyncPreferences={async (prefs) => {
             await updateUserPreferences(account.uid, prefs);
+            setAccount((prev) => (prev ? { ...prev, ...prefs } : prev));
           }}
           onRequestAccountDeletion={async () => {
             await updateUserPreferences(account.uid, { accountStatus: 'deletion_requested' });
+            setAccount((prev) => (prev ? { ...prev, accountStatus: 'deletion_requested' } : prev));
           }}
           getIdToken={getIdToken}
           onSignOut={() => {

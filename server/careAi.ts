@@ -12,6 +12,12 @@ const ALLOWED_WEBHOOK_EVENTS = new Set([
   'appointment_reminder',
 ]);
 
+const PLAN_AMOUNTS_PAISE: Record<string, number> = {
+  care_plus: 29900,
+  care_premium: 59900,
+  family_care: 99900,
+};
+
 // Simple in-memory sliding-window rate limiter per client IP
 const rateBuckets = new Map<string, number[]>();
 const RATE_WINDOW_MS = 60_000;
@@ -421,6 +427,154 @@ export async function handleMakeWebhookRequest(
         dispatched: false,
         statusNote: 'Saved in app (external notification webhook timed out)',
       },
+    };
+  }
+}
+
+const REPORT_EXPLAINER_SYSTEM_INSTRUCTION = `You are Care Companion 360° explaining a user-confirmed medical report summary in warm, simple English for a senior citizen and their family.
+
+Strict rules:
+1. Use ONLY the exact text and values provided by the user. Never invent or guess unreadable or missing numbers.
+2. Never diagnose diseases, never interpret radiology images as a radiologist, and never recommend changing medicines or doses.
+3. Format cleanly with short, easy-to-read sections:
+   - Report & Date:
+   - Key Recorded Values (in plain words):
+   - Values Outside Printed Reference Range (if printed in input; otherwise write "Not printed in provided text"):
+   - 2–3 Questions to Ask Your Doctor:
+   - Limitation: Brief 1-line reminder that only your treating doctor can interpret results clinically.
+4. Keep the entire explanation concise (under 180 words) and easy to read aloud.`;
+
+export async function handleExplainReportRequest(rawBody: unknown): Promise<{
+  status: number;
+  body: Record<string, unknown>;
+}> {
+  if (!rawBody || typeof rawBody !== 'object') {
+    return { status: 400, body: { error: 'Invalid report request.' } };
+  }
+  const data = rawBody as {
+    reportTitle?: unknown;
+    category?: unknown;
+    examDate?: unknown;
+    reportText?: unknown;
+  };
+
+  const reportTitle = sanitizeShortText(data.reportTitle, 140) || 'Medical Report';
+  const category = sanitizeShortText(data.category, 60) || 'Report';
+  const examDate = sanitizeShortText(data.examDate, 20) || 'Not specified';
+  const reportText = sanitizeShortText(data.reportText, 3000);
+
+  if (!reportText) {
+    return { status: 400, body: { error: 'Please enter or confirm the key values printed on your report.' } };
+  }
+
+  const ai = getGeminiClient();
+  if (!ai) {
+    return {
+      status: 200,
+      body: {
+        explanation:
+          `• Report & Date: ${reportTitle} (${category}, ${examDate}).\n` +
+          `• Key Values Entered: ${reportText.slice(0, 260)}\n` +
+          `• Questions for Your Doctor: Are any of these numbers outside my personal target range, and when should I repeat this test?\n` +
+          `• Limitation: AI explanation service is not configured on this server yet—please review the original report with your doctor.`,
+        fallback: true,
+      },
+    };
+  }
+
+  try {
+    const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+    const interaction = await ai.interactions.create({
+      model,
+      input: `Report Title: ${reportTitle}\nCategory: ${category}\nExamination Date: ${examDate}\nUser-Confirmed Printed Text:\n${reportText}`,
+      system_instruction: REPORT_EXPLAINER_SYSTEM_INSTRUCTION,
+      store: false,
+    });
+    const explanation = extractInteractionText(interaction);
+    if (!explanation) {
+      return { status: 502, body: { error: 'Could not explain report right now. Please try again.' } };
+    }
+    return { status: 200, body: { explanation } };
+  } catch (error) {
+    console.error('Report explainer error:', error instanceof Error ? error.message : 'unknown');
+    return {
+      status: 502,
+      body: { error: 'AI Report Explainer is temporarily busy. Please try again shortly.' },
+    };
+  }
+}
+
+export async function handleRazorpayOrderRequest(
+  rawBody: unknown,
+  authHeader?: string
+): Promise<{
+  status: number;
+  body: Record<string, unknown>;
+}> {
+  const verifiedUid = await verifyFirebaseBearerToken(authHeader);
+  if (!verifiedUid) {
+    return { status: 401, body: { configured: false, message: 'Please sign in first.' } };
+  }
+
+  if (!rawBody || typeof rawBody !== 'object') {
+    return { status: 400, body: { configured: false, message: 'Invalid plan request.' } };
+  }
+  const planKey = String((rawBody as { planKey?: unknown }).planKey || '');
+  const amount = PLAN_AMOUNTS_PAISE[planKey];
+  if (!amount) {
+    return { status: 400, body: { configured: false, message: 'Unsupported membership plan.' } };
+  }
+
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (!keyId || !keySecret) {
+    return {
+      status: 200,
+      body: {
+        configured: false,
+        message:
+          'Razorpay test keys are not configured on this server yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your server environment variables to enable test checkout.',
+      },
+    };
+  }
+
+  try {
+    const basic = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+    const res = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basic}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount,
+        currency: 'INR',
+        receipt: `scc360_${planKey}_${Date.now()}`,
+        notes: { planKey, uid: verifiedUid },
+      }),
+      signal: AbortSignal.timeout(7000),
+    });
+    const data = (await res.json()) as { id?: string; amount?: number; currency?: string };
+    if (!res.ok || !data.id) {
+      return {
+        status: 502,
+        body: { configured: true, message: 'Razorpay could not create a test order right now.' },
+      };
+    }
+    return {
+      status: 200,
+      body: {
+        configured: true,
+        orderId: data.id,
+        amount: data.amount || amount,
+        currency: data.currency || 'INR',
+        keyId,
+      },
+    };
+  } catch {
+    return {
+      status: 502,
+      body: { configured: true, message: 'Razorpay test service timed out. Please try again.' },
     };
   }
 }

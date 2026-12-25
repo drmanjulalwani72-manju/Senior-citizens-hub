@@ -250,6 +250,140 @@ export function DemoWorkspace({ onExitDemo, onStartAuth }: DemoWorkspaceProps) {
               appointments: ds.appointments.map((a) => (a.id === id ? { ...a, status } : a)),
             }));
           }}
+          onAddDocument={async (entry, file) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              documents: [
+                {
+                  ...entry,
+                  id: `doc_${Date.now()}`,
+                  seniorId: activePersona.id,
+                  fileName: file?.name || entry.fileName,
+                  mimeType: file?.type || entry.mimeType,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                },
+                ...ds.documents,
+              ],
+            }));
+          }}
+          onUpdateDocument={async (docId, updates) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              documents: ds.documents.map((d) => (d.id === docId ? { ...d, ...updates } : d)),
+            }));
+          }}
+          onDeleteDocument={async (docId) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              documents: ds.documents.filter((d) => d.id !== docId),
+            }));
+          }}
+          onAddCondition={async (entry) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              conditions: [
+                {
+                  ...entry,
+                  id: `cond_${Date.now()}`,
+                  seniorId: activePersona.id,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                },
+                ...ds.conditions,
+              ],
+            }));
+          }}
+          onRemoveCondition={async (id) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              conditions: ds.conditions.filter((c) => c.id !== id),
+            }));
+          }}
+          onAddPreventiveExam={async (entry) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              preventiveExams: [
+                {
+                  ...entry,
+                  id: `prev_${Date.now()}`,
+                  seniorId: activePersona.id,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                },
+                ...ds.preventiveExams,
+              ],
+            }));
+          }}
+          onRemovePreventiveExam={async (id) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              preventiveExams: ds.preventiveExams.filter((p) => p.id !== id),
+            }));
+          }}
+          onAddWellnessLog={async (entry) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              wellnessLogs: [
+                {
+                  ...entry,
+                  id: `well_${Date.now()}`,
+                  seniorId: activePersona.id,
+                  createdAt: new Date().toISOString(),
+                },
+                ...ds.wellnessLogs,
+              ],
+            }));
+          }}
+          onAddJournalEntry={async (entry) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              privateJournal: [
+                {
+                  ...entry,
+                  id: `jrnl_${Date.now()}`,
+                  seniorId: activePersona.id,
+                  createdAt: new Date().toISOString(),
+                },
+                ...ds.privateJournal,
+              ],
+            }));
+          }}
+          onDeleteJournalEntry={async (id) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              privateJournal: ds.privateJournal.filter((j) => j.id !== id),
+            }));
+          }}
+          onAddExpense={async (entry) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              expenses: [
+                {
+                  ...entry,
+                  id: `exp_${Date.now()}`,
+                  seniorId: activePersona.id,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                },
+                ...ds.expenses,
+              ],
+            }));
+          }}
+          onUpdateExpenseReimbursement={async (expId, status) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              expenses: ds.expenses.map((e) =>
+                e.id === expId ? { ...e, reimbursementStatus: status } : e
+              ),
+            }));
+          }}
+          onRemoveExpense={async (id) => {
+            updateActiveDataset((ds) => ({
+              ...ds,
+              expenses: ds.expenses.filter((e) => e.id !== id),
+            }));
+          }}
           onSendMessage={async (text: string, type: FamilyMessage['messageType']) => {
             updateActiveDataset((ds) => ({
               ...ds,

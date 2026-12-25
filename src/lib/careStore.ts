@@ -14,12 +14,14 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
+import { db, handleFirestoreError, OperationType, storage } from './firebase';
 import type {
   AccessLevel,
   AdherenceStatus,
   Appointment,
   AssistanceRequest,
+  ChronicConditionRecord,
   DailyCheckin,
   EyeHealthRecord,
   FamilyConnection,
@@ -27,14 +29,19 @@ import type {
   FamilyMessage,
   FamilyPermissions,
   HealthMeasurement,
+  MedicalDocument,
+  MedicalExpense,
   Medication,
   MedicationLog,
+  PreventiveExamRecord,
+  PrivateJournalEntry,
   SeniorDataset,
   SeniorProfile,
   TimeSlot,
   UserAccount,
   UserRole,
   WeeklySummaryMetrics,
+  WellnessLog,
 } from '../types/care';
 
 const EMERGENCY_CACHE_KEY = 'scc360_offline_emergency_v1';
@@ -164,6 +171,7 @@ export async function getOrCreateUserAccount(params: {
         highContrast: Boolean(data.highContrast),
         onboardingCompleted: Boolean(data.onboardingCompleted),
         accountStatus: data.accountStatus || 'active',
+        membershipPlan: data.membershipPlan,
         consentAcceptedAt: toIso(data.consentAcceptedAt),
         createdAt: toIso(data.createdAt),
         updatedAt: toIso(data.updatedAt),
@@ -209,7 +217,9 @@ export async function getOrCreateUserAccount(params: {
 
 export async function updateUserPreferences(
   uid: string,
-  updates: Partial<Pick<UserAccount, 'easyMode' | 'textSize' | 'highContrast' | 'displayName' | 'accountStatus'>>
+  updates: Partial<
+    Pick<UserAccount, 'easyMode' | 'textSize' | 'highContrast' | 'displayName' | 'accountStatus' | 'membershipPlan'>
+  >
 ) {
   if (!db) return;
   const path = `users/${uid}`;
@@ -219,6 +229,7 @@ export async function updateUserPreferences(
       easyMode: updates.easyMode,
       textSize: updates.textSize,
       highContrast: updates.highContrast,
+      membershipPlan: updates.membershipPlan,
       accountStatus: updates.accountStatus,
       updatedAt: serverTimestamp(),
     });
@@ -287,6 +298,7 @@ export async function saveSeniorProfile(
       typeof input.hydrationTargetMl === 'number'
         ? Math.min(6000, Math.max(0, input.hydrationTargetMl))
         : undefined,
+    fluidRestricted: typeof input.fluidRestricted === 'boolean' ? input.fluidRestricted : undefined,
     updatedAt: serverTimestamp(),
   });
 
@@ -385,6 +397,12 @@ export async function loadSeniorDataset(
       checkins: [],
       eyeRecords: [],
       appointments: [],
+      documents: [],
+      conditions: [],
+      preventiveExams: [],
+      wellnessLogs: [],
+      privateJournal: [],
+      expenses: [],
       assistanceRequests: [],
       messages: [],
       connections: [],
@@ -425,6 +443,7 @@ export async function loadSeniorDataset(
           treatingPhysician: d.treatingPhysician,
           emergencyAddress: d.emergencyAddress,
           hydrationTargetMl: d.hydrationTargetMl,
+          fluidRestricted: Boolean(d.fluidRestricted),
           createdAt: toIso(d.createdAt),
           updatedAt: toIso(d.updatedAt),
         };
@@ -442,6 +461,12 @@ export async function loadSeniorDataset(
     checkins,
     eyeRecords,
     appointments,
+    documents,
+    conditions,
+    preventiveExams,
+    wellnessLogs,
+    privateJournal,
+    expenses,
     assistanceRequests,
     messages,
     connections,
@@ -538,6 +563,112 @@ export async function loadSeniorDataset(
           }))
         )
       : Promise.resolve([]),
+    can('documents')
+      ? getDocs(
+          query(
+            collection(db, 'senior_profiles', seniorId, 'medical_documents'),
+            orderBy('createdAt', 'desc'),
+            limit(60)
+          )
+        )
+          .then((s) =>
+            s.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<MedicalDocument, 'id'>),
+              createdAt: toIso(d.data().createdAt),
+              updatedAt: toIso(d.data().updatedAt),
+            }))
+          )
+          .catch(() => [] as MedicalDocument[])
+      : Promise.resolve([]),
+    can('profile')
+      ? getDocs(
+          query(
+            collection(db, 'senior_profiles', seniorId, 'health_conditions'),
+            orderBy('createdAt', 'desc'),
+            limit(40)
+          )
+        )
+          .then((s) =>
+            s.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<ChronicConditionRecord, 'id'>),
+              createdAt: toIso(d.data().createdAt),
+              updatedAt: toIso(d.data().updatedAt),
+            }))
+          )
+          .catch(() => [] as ChronicConditionRecord[])
+      : Promise.resolve([]),
+    can('appointments')
+      ? getDocs(
+          query(
+            collection(db, 'senior_profiles', seniorId, 'preventive_calendar'),
+            orderBy('createdAt', 'desc'),
+            limit(40)
+          )
+        )
+          .then((s) =>
+            s.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<PreventiveExamRecord, 'id'>),
+              createdAt: toIso(d.data().createdAt),
+              updatedAt: toIso(d.data().updatedAt),
+            }))
+          )
+          .catch(() => [] as PreventiveExamRecord[])
+      : Promise.resolve([]),
+    can('checkins')
+      ? getDocs(
+          query(
+            collection(db, 'senior_profiles', seniorId, 'wellness_logs'),
+            orderBy('createdAt', 'desc'),
+            limit(80)
+          )
+        )
+          .then((s) =>
+            s.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<WellnessLog, 'id'>),
+              createdAt: toIso(d.data().createdAt),
+            }))
+          )
+          .catch(() => [] as WellnessLog[])
+      : Promise.resolve([]),
+    includeOwnerManagement
+      ? getDocs(
+          query(
+            collection(db, 'senior_profiles', seniorId, 'private_journal'),
+            orderBy('createdAt', 'desc'),
+            limit(40)
+          )
+        )
+          .then((s) =>
+            s.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<PrivateJournalEntry, 'id'>),
+              createdAt: toIso(d.data().createdAt),
+            }))
+          )
+          .catch(() => [] as PrivateJournalEntry[])
+      : Promise.resolve([]),
+    can('expenses')
+      ? getDocs(
+          query(
+            collection(db, 'senior_profiles', seniorId, 'medical_expenses'),
+            orderBy('createdAt', 'desc'),
+            limit(100)
+          )
+        )
+          .then((s) =>
+            s.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<MedicalExpense, 'id'>),
+              createdAt: toIso(d.data().createdAt),
+              updatedAt: toIso(d.data().updatedAt),
+            }))
+          )
+          .catch(() => [] as MedicalExpense[])
+      : Promise.resolve([]),
     can('emergency')
       ? getDocs(
           query(
@@ -593,6 +724,12 @@ export async function loadSeniorDataset(
     checkins,
     eyeRecords,
     appointments,
+    documents,
+    conditions,
+    preventiveExams,
+    wellnessLogs,
+    privateJournal,
+    expenses,
     assistanceRequests,
     messages,
     connections,
@@ -1091,17 +1228,386 @@ export async function sendFamilyMessage(params: {
   }
 }
 
+export async function addMedicalDocument(
+  seniorId: string,
+  entry: Omit<MedicalDocument, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>,
+  file?: File | null,
+  onProgress?: (percent: number) => void
+): Promise<MedicalDocument> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const id = generateId('doc');
+  const path = `senior_profiles/${seniorId}/medical_documents/${id}`;
+
+  let storagePath = entry.storagePath;
+  let downloadUrl = entry.downloadUrl;
+  let fileName = entry.fileName;
+  let mimeType = entry.mimeType;
+
+  if (file) {
+    if (file.size > 10 * 1024 * 1024) {
+      throw new Error('File must be smaller than 10 MB.');
+    }
+    if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+      throw new Error('Please upload a PDF or an image file (JPG/PNG).');
+    }
+    fileName = file.name.slice(0, 180);
+    mimeType = file.type;
+
+    if (storage) {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
+      storagePath = `senior-profiles/${seniorId}/medical-documents/${id}_${safeName}`;
+      const fileRef = storageRef(storage, storagePath);
+      await new Promise<void>((resolve, reject) => {
+        const task = uploadBytesResumable(fileRef, file, { contentType: file.type });
+        task.on(
+          'state_changed',
+          (snap) => {
+            if (snap.totalBytes > 0) {
+              onProgress?.(Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
+            }
+          },
+          (err) => reject(err),
+          () => resolve()
+        );
+      });
+      downloadUrl = await getDownloadURL(fileRef);
+    }
+  }
+
+  const payload = stripUndefined({
+    seniorId,
+    title: cleanStr(entry.title, 160) || 'Medical Document',
+    category: entry.category,
+    examDate: cleanStr(entry.examDate, 20) || getTodayDateKey(),
+    doctorOrHospital: cleanStr(entry.doctorOrHospital, 140),
+    fileName: cleanStr(fileName, 200),
+    mimeType: cleanStr(mimeType, 80),
+    storagePath: cleanStr(storagePath, 300),
+    downloadUrl: cleanStr(downloadUrl, 1000),
+    extractedText: cleanStr(entry.extractedText, 4000),
+    aiExplanation: cleanStr(entry.aiExplanation, 4000),
+    uploadedByUid: entry.uploadedByUid,
+    uploadedByName: cleanStr(entry.uploadedByName, 120) || 'Member',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await setDoc(doc(db, 'senior_profiles', seniorId, 'medical_documents', id), payload);
+    return {
+      id,
+      seniorId,
+      title: payload.title as string,
+      category: entry.category,
+      examDate: payload.examDate as string,
+      doctorOrHospital: payload.doctorOrHospital as string | undefined,
+      fileName: payload.fileName as string | undefined,
+      mimeType: payload.mimeType as string | undefined,
+      storagePath: payload.storagePath as string | undefined,
+      downloadUrl: payload.downloadUrl as string | undefined,
+      extractedText: payload.extractedText as string | undefined,
+      aiExplanation: payload.aiExplanation as string | undefined,
+      uploadedByUid: entry.uploadedByUid,
+      uploadedByName: payload.uploadedByName as string,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateMedicalDocument(
+  seniorId: string,
+  docId: string,
+  updates: Partial<Pick<MedicalDocument, 'title' | 'extractedText' | 'aiExplanation'>>
+) {
+  if (!db) return;
+  const path = `senior_profiles/${seniorId}/medical_documents/${docId}`;
+  try {
+    await updateDoc(
+      doc(db, 'senior_profiles', seniorId, 'medical_documents', docId),
+      stripUndefined({
+        title: updates.title ? cleanStr(updates.title, 160) : undefined,
+        extractedText:
+          updates.extractedText !== undefined ? cleanStr(updates.extractedText, 4000) : undefined,
+        aiExplanation:
+          updates.aiExplanation !== undefined ? cleanStr(updates.aiExplanation, 4000) : undefined,
+        updatedAt: serverTimestamp(),
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteMedicalDocument(seniorId: string, docId: string) {
+  if (!db) return;
+  const path = `senior_profiles/${seniorId}/medical_documents/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'senior_profiles', seniorId, 'medical_documents', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addChronicCondition(
+  seniorId: string,
+  entry: Omit<ChronicConditionRecord, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>
+): Promise<ChronicConditionRecord> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const id = generateId('cond');
+  const path = `senior_profiles/${seniorId}/health_conditions/${id}`;
+  const payload = stripUndefined({
+    seniorId,
+    conditionName: cleanStr(entry.conditionName, 100) || 'Health Condition',
+    diagnosedDate: cleanStr(entry.diagnosedDate, 20),
+    treatingDoctor: cleanStr(entry.treatingDoctor, 120),
+    monitoringNotes: cleanStr(entry.monitoringNotes, 400),
+    status: entry.status,
+    recordedByUid: entry.recordedByUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await setDoc(doc(db, 'senior_profiles', seniorId, 'health_conditions', id), payload);
+    return {
+      id,
+      seniorId,
+      conditionName: payload.conditionName as string,
+      diagnosedDate: payload.diagnosedDate as string | undefined,
+      treatingDoctor: payload.treatingDoctor as string | undefined,
+      monitoringNotes: payload.monitoringNotes as string | undefined,
+      status: entry.status,
+      recordedByUid: entry.recordedByUid,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function removeChronicCondition(seniorId: string, id: string) {
+  if (!db) return;
+  const path = `senior_profiles/${seniorId}/health_conditions/${id}`;
+  try {
+    await deleteDoc(doc(db, 'senior_profiles', seniorId, 'health_conditions', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addPreventiveExam(
+  seniorId: string,
+  entry: Omit<PreventiveExamRecord, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>
+): Promise<PreventiveExamRecord> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const id = generateId('prev');
+  const path = `senior_profiles/${seniorId}/preventive_calendar/${id}`;
+  const payload = stripUndefined({
+    seniorId,
+    examCategory: cleanStr(entry.examCategory, 80) || 'Health Check-up',
+    lastExamDate: cleanStr(entry.lastExamDate, 20),
+    nextExamDate: cleanStr(entry.nextExamDate, 20) || getTodayDateKey(),
+    doctorNotes: cleanStr(entry.doctorNotes, 300),
+    recordedByUid: entry.recordedByUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await setDoc(doc(db, 'senior_profiles', seniorId, 'preventive_calendar', id), payload);
+    return {
+      id,
+      seniorId,
+      examCategory: payload.examCategory as string,
+      lastExamDate: payload.lastExamDate as string | undefined,
+      nextExamDate: payload.nextExamDate as string,
+      doctorNotes: payload.doctorNotes as string | undefined,
+      recordedByUid: entry.recordedByUid,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function removePreventiveExam(seniorId: string, id: string) {
+  if (!db) return;
+  const path = `senior_profiles/${seniorId}/preventive_calendar/${id}`;
+  try {
+    await deleteDoc(doc(db, 'senior_profiles', seniorId, 'preventive_calendar', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addWellnessLog(
+  seniorId: string,
+  entry: Omit<WellnessLog, 'id' | 'seniorId' | 'createdAt'>
+): Promise<WellnessLog> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const id = generateId('well');
+  const path = `senior_profiles/${seniorId}/wellness_logs/${id}`;
+  const payload = stripUndefined({
+    seniorId,
+    logType: entry.logType,
+    dateKey: entry.dateKey || getTodayDateKey(),
+    title: cleanStr(entry.title, 140) || 'Wellness Activity',
+    numericValue: typeof entry.numericValue === 'number' ? entry.numericValue : undefined,
+    unit: cleanStr(entry.unit, 24),
+    quality: cleanStr(entry.quality, 40),
+    discomfortReported:
+      typeof entry.discomfortReported === 'boolean' ? entry.discomfortReported : undefined,
+    notes: cleanStr(entry.notes, 300),
+    recordedByUid: entry.recordedByUid,
+    createdAt: serverTimestamp(),
+  });
+  try {
+    await setDoc(doc(db, 'senior_profiles', seniorId, 'wellness_logs', id), payload);
+    return {
+      id,
+      seniorId,
+      logType: entry.logType,
+      dateKey: payload.dateKey as string,
+      title: payload.title as string,
+      numericValue: payload.numericValue as number | undefined,
+      unit: payload.unit as string | undefined,
+      quality: payload.quality as string | undefined,
+      discomfortReported: payload.discomfortReported as boolean | undefined,
+      notes: payload.notes as string | undefined,
+      recordedByUid: entry.recordedByUid,
+      createdAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function addPrivateJournalEntry(
+  seniorId: string,
+  entry: Omit<PrivateJournalEntry, 'id' | 'seniorId' | 'createdAt'>
+): Promise<PrivateJournalEntry> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const id = generateId('jrnl');
+  const path = `senior_profiles/${seniorId}/private_journal/${id}`;
+  const payload = stripUndefined({
+    seniorId,
+    dateKey: entry.dateKey || getTodayDateKey(),
+    moodLabel: cleanStr(entry.moodLabel, 40) || 'Calm',
+    gratitudeNote: cleanStr(entry.gratitudeNote, 300),
+    entryText: cleanStr(entry.entryText, 1500) || '',
+    createdAt: serverTimestamp(),
+  });
+  try {
+    await setDoc(doc(db, 'senior_profiles', seniorId, 'private_journal', id), payload);
+    return {
+      id,
+      seniorId,
+      dateKey: payload.dateKey as string,
+      moodLabel: payload.moodLabel as string,
+      gratitudeNote: payload.gratitudeNote as string | undefined,
+      entryText: payload.entryText as string,
+      createdAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deletePrivateJournalEntry(seniorId: string, id: string) {
+  if (!db) return;
+  const path = `senior_profiles/${seniorId}/private_journal/${id}`;
+  try {
+    await deleteDoc(doc(db, 'senior_profiles', seniorId, 'private_journal', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addMedicalExpense(
+  seniorId: string,
+  entry: Omit<MedicalExpense, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>
+): Promise<MedicalExpense> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const id = generateId('exp');
+  const path = `senior_profiles/${seniorId}/medical_expenses/${id}`;
+  const payload = stripUndefined({
+    seniorId,
+    expenseDate: cleanStr(entry.expenseDate, 20) || getTodayDateKey(),
+    category: entry.category,
+    amountInr: Math.max(0, Number(entry.amountInr) || 0),
+    paymentMethod: entry.paymentMethod,
+    paidBy: entry.paidBy,
+    reimbursementStatus: entry.reimbursementStatus,
+    notes: cleanStr(entry.notes, 250),
+    recordedByUid: entry.recordedByUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await setDoc(doc(db, 'senior_profiles', seniorId, 'medical_expenses', id), payload);
+    return {
+      id,
+      seniorId,
+      expenseDate: payload.expenseDate as string,
+      category: entry.category,
+      amountInr: payload.amountInr as number,
+      paymentMethod: entry.paymentMethod,
+      paidBy: entry.paidBy,
+      reimbursementStatus: entry.reimbursementStatus,
+      notes: payload.notes as string | undefined,
+      recordedByUid: entry.recordedByUid,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateExpenseReimbursement(
+  seniorId: string,
+  expenseId: string,
+  reimbursementStatus: MedicalExpense['reimbursementStatus']
+) {
+  if (!db) return;
+  const path = `senior_profiles/${seniorId}/medical_expenses/${expenseId}`;
+  try {
+    await updateDoc(doc(db, 'senior_profiles', seniorId, 'medical_expenses', expenseId), {
+      reimbursementStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeMedicalExpense(seniorId: string, id: string) {
+  if (!db) return;
+  const path = `senior_profiles/${seniorId}/medical_expenses/${id}`;
+  try {
+    await deleteDoc(doc(db, 'senior_profiles', seniorId, 'medical_expenses', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 /**
- * Deterministic calculation for weekly family care summaries.
+ * Deterministic calculation for weekly (7-day) or monthly (30-day) family care summaries.
  * Never invents measurements; missing areas are listed transparently.
  */
-export function computeWeeklySummaryMetrics(dataset: SeniorDataset): WeeklySummaryMetrics {
-  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+export function computePeriodSummaryMetrics(
+  dataset: SeniorDataset,
+  days: 7 | 30 = 7
+): WeeklySummaryMetrics {
+  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
   const recentCheckins = dataset.checkins.filter(
-    (c) => new Date(c.dateKey + 'T00:00:00').getTime() >= sevenDaysAgo
+    (c) => new Date(c.dateKey + 'T00:00:00').getTime() >= cutoff
   );
   const recentMeasurements = dataset.measurements.filter(
-    (m) => new Date(m.measuredAt).getTime() >= sevenDaysAgo
+    (m) => new Date(m.measuredAt).getTime() >= cutoff
   );
 
   const bpList = recentMeasurements.filter((m) => m.parameterType === 'blood_pressure');
@@ -1122,13 +1628,32 @@ export function computeWeeklySummaryMetrics(dataset: SeniorDataset): WeeklySumma
     : null;
 
   const recentLogs = dataset.medicationLogs.filter(
-    (l) => new Date(l.dateKey + 'T00:00:00').getTime() >= sevenDaysAgo
+    (l) => new Date(l.dateKey + 'T00:00:00').getTime() >= cutoff
   );
   const takenDoses = recentLogs.filter((l) => l.adherenceStatus === 'taken').length;
   const totalLoggedDoses = recentLogs.length;
   const adherenceRate = totalLoggedDoses
     ? Math.round((takenDoses / totalLoggedDoses) * 100)
     : null;
+
+  const recentWellness = (dataset.wellnessLogs || []).filter(
+    (w) => new Date(w.dateKey + 'T00:00:00').getTime() >= cutoff
+  );
+  const sleepLogs = recentWellness.filter((w) => w.logType === 'sleep' && typeof w.numericValue === 'number');
+  const avgSleepHours = sleepLogs.length
+    ? Number((sleepLogs.reduce((acc, s) => acc + (s.numericValue || 0), 0) / sleepLogs.length).toFixed(1))
+    : null;
+  const activityMinutesTotal = recentWellness
+    .filter((w) => w.logType === 'activity')
+    .reduce((acc, a) => acc + (a.numericValue || 0), 0);
+
+  const documentsUploaded = (dataset.documents || []).filter(
+    (d) => new Date(d.examDate + 'T00:00:00').getTime() >= cutoff
+  ).length;
+
+  const totalExpensesInr = (dataset.expenses || [])
+    .filter((e) => new Date(e.expenseDate + 'T00:00:00').getTime() >= cutoff)
+    .reduce((acc, e) => acc + (e.amountInr || 0), 0);
 
   const todayStr = getTodayDateKey();
   const upcomingAppointments = dataset.appointments.filter(
@@ -1139,14 +1664,15 @@ export function computeWeeklySummaryMetrics(dataset: SeniorDataset): WeeklySumma
     (r) => r.status === 'open'
   ).length;
 
+  const periodText = days === 7 ? 'Last 7 Days' : 'Last 30 Days';
   const missingAreas: string[] = [];
-  if (recentCheckins.length === 0) missingAreas.push('No daily check-ins recorded in the last 7 days');
-  if (bpList.length === 0) missingAreas.push('No blood pressure readings recorded in the last 7 days');
-  if (glucoseList.length === 0) missingAreas.push('No blood glucose readings recorded in the last 7 days');
-  if (totalLoggedDoses === 0) missingAreas.push('No medication logs recorded in the last 7 days');
+  if (recentCheckins.length === 0) missingAreas.push(`No daily check-ins recorded in the ${periodText.toLowerCase()}`);
+  if (bpList.length === 0) missingAreas.push(`No blood pressure readings recorded in the ${periodText.toLowerCase()}`);
+  if (glucoseList.length === 0) missingAreas.push(`No blood glucose readings recorded in the ${periodText.toLowerCase()}`);
+  if (totalLoggedDoses === 0) missingAreas.push(`No medication logs recorded in the ${periodText.toLowerCase()}`);
 
   return {
-    periodLabel: 'Last 7 Days',
+    periodLabel: periodText,
     checkinCount: recentCheckins.length,
     avgSystolic,
     avgDiastolic,
@@ -1156,6 +1682,14 @@ export function computeWeeklySummaryMetrics(dataset: SeniorDataset): WeeklySumma
     totalLoggedDoses,
     upcomingAppointments,
     openAssistanceRequests,
+    avgSleepHours,
+    activityMinutesTotal,
+    documentsUploaded,
+    totalExpensesInr,
     missingAreas,
   };
+}
+
+export function computeWeeklySummaryMetrics(dataset: SeniorDataset): WeeklySummaryMetrics {
+  return computePeriodSummaryMetrics(dataset, 7);
 }
