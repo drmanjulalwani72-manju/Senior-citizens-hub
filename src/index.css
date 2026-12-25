@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #FAF9F6;
+  --bg-surface: #FFFFFF;
+  --bg-lavender: #EDE0F7;
+  --bg-lavender-soft: #F7F2FC;
+  --bg-green-soft: #E8F5E9;
+  --bg-blue-soft: #E3F2FD;
+  --ink-primary: #1F1B24;
+  --ink-muted: #5B5366;
+  --border-hairline: #E5DFEC;
+  --brand-purple: #6A1B9A;
+  --brand-purple-hover: #53147A;
+  --brand-teal: #00897B;
+  --brand-gold: #D4AF37;
+  --brand-emergency: #D32F2F;
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+html {
+  font-family: var(--font-body);
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  scroll-behavior: smooth;
+}
+
+html.text-size-normal {
+  font-size: 16px;
+}
+
+html.text-size-large {
+  font-size: 18px;
+}
+
+html.text-size-xlarge {
+  font-size: 20px;
+}
+
+html.high-contrast {
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #FFFFFF;
+  --bg-lavender: #F3E5FF;
+  --bg-lavender-soft: #FAF5FF;
+  --ink-primary: #000000;
+  --ink-muted: #1F1F1F;
+  --border-hairline: #2E0B47;
+  --brand-purple: #4A0E72;
+  --brand-purple-hover: #31084C;
+  --brand-teal: #005B50;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--brand-purple);
+  outline-offset: 2px;
+}
+
+html.high-contrast * {
+  border-color: #2E0B47;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+}

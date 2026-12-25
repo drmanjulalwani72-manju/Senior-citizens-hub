@@ -1,0 +1,737 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidConnectionId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 256 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSeniorOwner(seniorId) {
+      return isSignedIn() && request.auth.uid == seniorId;
+    }
+
+    function connectionPath(seniorId) {
+      return /databases/$(database)/documents/family_connections/$(seniorId + '_' + request.auth.uid);
+    }
+
+    function hasActiveFamilyConnection(seniorId) {
+      return isSignedIn()
+        && exists(connectionPath(seniorId))
+        && get(connectionPath(seniorId)).data.status == 'active';
+    }
+
+    function canFamilyRead(seniorId, permKey) {
+      return hasActiveFamilyConnection(seniorId)
+        && get(connectionPath(seniorId)).data.permissions[permKey] == true;
+    }
+
+    function canFamilyEdit(seniorId, permKey) {
+      return isEmailVerified()
+        && hasActiveFamilyConnection(seniorId)
+        && get(connectionPath(seniorId)).data.accessLevel == 'edit'
+        && get(connectionPath(seniorId)).data.permissions[permKey] == true;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidPermissionsMap(perms) {
+      return perms is map
+        && perms.keys().hasAll(['profile', 'medications', 'measurements', 'appointments', 'checkins', 'emergency', 'eyeHealth'])
+        && perms.keys().hasOnly(['profile', 'medications', 'measurements', 'appointments', 'checkins', 'emergency', 'eyeHealth'])
+        && perms.profile is bool
+        && perms.medications is bool
+        && perms.measurements is bool
+        && perms.appointments is bool
+        && perms.checkins is bool
+        && perms.emergency is bool
+        && perms.eyeHealth is bool;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserAccount(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'role', 'easyMode',
+          'textSize', 'highContrast', 'onboardingCompleted',
+          'accountStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'role', 'easyMode',
+          'textSize', 'highContrast', 'onboardingCompleted', 'accountStatus',
+          'consentAcceptedAt', 'createdAt', 'updatedAt', 'lastLoginAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidOptionalString(data, 'photoURL', 500)
+        && data.role in ['senior', 'family']
+        && data.easyMode is bool
+        && data.textSize in ['normal', 'large', 'xlarge']
+        && data.highContrast is bool
+        && data.onboardingCompleted is bool
+        && data.accountStatus in ['active', 'deletion_requested']
+        && (!('consentAcceptedAt' in data) || data.consentAcceptedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp);
+    }
+
+    function isValidSeniorProfile(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'ownerUid', 'fullName', 'livingArrangement', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'ownerUid', 'fullName', 'dateOfBirth', 'gender', 'mobile', 'city',
+          'livingArrangement', 'bloodGroup', 'medicalConditions', 'allergies', 'surgeries',
+          'mobilityNotes', 'visionNotes', 'hearingNotes', 'primaryContactName',
+          'primaryContactRelation', 'primaryContactPhone', 'secondaryContactName',
+          'secondaryContactPhone', 'preferredHospital', 'treatingPhysician',
+          'emergencyAddress', 'hydrationTargetMl', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && data.ownerUid == seniorId
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && isValidOptionalString(data, 'dateOfBirth', 20)
+        && isValidOptionalString(data, 'gender', 40)
+        && isValidOptionalString(data, 'mobile', 30)
+        && isValidOptionalString(data, 'city', 80)
+        && data.livingArrangement in ['Living alone', 'Living with spouse', 'Living with children', 'Living with other family', 'Other']
+        && isValidOptionalString(data, 'bloodGroup', 16)
+        && (!('medicalConditions' in data) || (data.medicalConditions is list && data.medicalConditions.size() <= 20 && (data.medicalConditions.size() == 0 || data.medicalConditions[0] is string)))
+        && isValidOptionalString(data, 'allergies', 300)
+        && isValidOptionalString(data, 'surgeries', 300)
+        && isValidOptionalString(data, 'mobilityNotes', 200)
+        && isValidOptionalString(data, 'visionNotes', 200)
+        && isValidOptionalString(data, 'hearingNotes', 200)
+        && isValidOptionalString(data, 'primaryContactName', 100)
+        && isValidOptionalString(data, 'primaryContactRelation', 40)
+        && isValidOptionalString(data, 'primaryContactPhone', 30)
+        && isValidOptionalString(data, 'secondaryContactName', 100)
+        && isValidOptionalString(data, 'secondaryContactPhone', 30)
+        && isValidOptionalString(data, 'preferredHospital', 160)
+        && isValidOptionalString(data, 'treatingPhysician', 160)
+        && isValidOptionalString(data, 'emergencyAddress', 300)
+        && (!('hydrationTargetMl' in data) || (data.hydrationTargetMl is number && data.hydrationTargetMl >= 0 && data.hydrationTargetMl <= 6000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyInvitation(data, invitationId) {
+      return data.keys().hasAll([
+          'invitationId', 'seniorId', 'seniorName', 'invitedEmail', 'relationship',
+          'accessLevel', 'permissions', 'status', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'invitationId', 'seniorId', 'seniorName', 'invitedEmail', 'relationship',
+          'accessLevel', 'permissions', 'status', 'expiresAt', 'acceptedByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.invitationId == invitationId
+        && isValidId(data.seniorId)
+        && data.seniorName is string && data.seniorName.size() >= 1 && data.seniorName.size() <= 120
+        && data.invitedEmail is string && data.invitedEmail.size() >= 3 && data.invitedEmail.size() <= 200
+        && data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 50
+        && data.accessLevel in ['view', 'edit']
+        && isValidPermissionsMap(data.permissions)
+        && data.status in ['pending', 'accepted', 'revoked']
+        && data.expiresAt is timestamp
+        && isValidOptionalString(data, 'acceptedByUid', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyConnection(data, connectionId) {
+      return data.keys().hasAll([
+          'connectionId', 'seniorId', 'seniorName', 'familyMemberUid', 'familyMemberName',
+          'familyMemberEmail', 'relationship', 'accessLevel', 'permissions',
+          'invitationId', 'status', 'consentVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'connectionId', 'seniorId', 'seniorName', 'familyMemberUid', 'familyMemberName',
+          'familyMemberEmail', 'relationship', 'accessLevel', 'permissions',
+          'invitationId', 'status', 'consentVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.connectionId == connectionId
+        && connectionId == data.seniorId + '_' + data.familyMemberUid
+        && isValidId(data.seniorId)
+        && isValidId(data.familyMemberUid)
+        && data.seniorName is string && data.seniorName.size() >= 1 && data.seniorName.size() <= 120
+        && data.familyMemberName is string && data.familyMemberName.size() >= 1 && data.familyMemberName.size() <= 120
+        && data.familyMemberEmail is string && data.familyMemberEmail.size() >= 3 && data.familyMemberEmail.size() <= 200
+        && data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 50
+        && data.accessLevel in ['view', 'edit']
+        && isValidPermissionsMap(data.permissions)
+        && isValidId(data.invitationId)
+        && data.status in ['active', 'revoked']
+        && data.consentVersion is string && data.consentVersion.size() >= 1 && data.consentVersion.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHealthMeasurement(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'parameterType', 'value', 'unit', 'measuredAt',
+          'recordedByUid', 'recordedByName', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'parameterType', 'value', 'secondaryValue', 'unit',
+          'measuredAt', 'context', 'device', 'notes', 'recordedByUid',
+          'recordedByName', 'createdAt'
+        ])
+        && data.seniorId == seniorId
+        && data.parameterType in [
+          'blood_pressure', 'fasting_glucose', 'post_meal_glucose', 'random_glucose',
+          'hba1c', 'pulse', 'spo2', 'temperature', 'weight', 'height', 'bmi',
+          'sleep_hours', 'walking_minutes', 'steps', 'water_ml'
+        ]
+        && data.value is number && data.value >= 0 && data.value <= 200000
+        && (!('secondaryValue' in data) || (data.secondaryValue is number && data.secondaryValue >= 0 && data.secondaryValue <= 400))
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24
+        && data.measuredAt is string && data.measuredAt.size() >= 8 && data.measuredAt.size() <= 40
+        && isValidOptionalString(data, 'context', 100)
+        && isValidOptionalString(data, 'device', 80)
+        && isValidOptionalString(data, 'notes', 300)
+        && data.recordedByUid == request.auth.uid
+        && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMedication(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'medicineName', 'category', 'dosage', 'timeSlots',
+          'foodTiming', 'status', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'medicineName', 'genericName', 'category', 'strength', 'dosage',
+          'timeSlots', 'foodTiming', 'prescribingDoctor', 'refillDate', 'instructions',
+          'status', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && data.medicineName is string && data.medicineName.size() >= 1 && data.medicineName.size() <= 120
+        && isValidOptionalString(data, 'genericName', 120)
+        && data.category in ['Tablet', 'Capsule', 'Eye Drops', 'Inhaler', 'Injection', 'Insulin', 'Syrup', 'Other']
+        && isValidOptionalString(data, 'strength', 40)
+        && data.dosage is string && data.dosage.size() >= 1 && data.dosage.size() <= 60
+        && data.timeSlots is list && data.timeSlots.size() >= 1 && data.timeSlots.size() <= 4
+        && data.timeSlots.hasOnly(['Morning', 'Afternoon', 'Evening', 'Bedtime'])
+        && data.foodTiming in ['Before food', 'After food', 'With food', 'Anytime']
+        && isValidOptionalString(data, 'prescribingDoctor', 100)
+        && isValidOptionalString(data, 'refillDate', 20)
+        && isValidOptionalString(data, 'instructions', 240)
+        && data.status in ['active', 'paused', 'completed']
+        && isValidId(data.recordedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedicationLog(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'medicationId', 'medicineName', 'dateKey', 'slot',
+          'adherenceStatus', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'medicationId', 'medicineName', 'dateKey', 'slot',
+          'adherenceStatus', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && isValidId(data.medicationId)
+        && data.medicineName is string && data.medicineName.size() >= 1 && data.medicineName.size() <= 120
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.slot in ['Morning', 'Afternoon', 'Evening', 'Bedtime']
+        && data.adherenceStatus in ['taken', 'delayed', 'missed', 'not_applicable']
+        && data.recordedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyCheckin(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'dateKey', 'mood', 'sleepQuality', 'medicationStatus',
+          'mealStatus', 'reportedDiscomfort', 'assistanceRequested',
+          'submittedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'dateKey', 'mood', 'sleepQuality', 'medicationStatus',
+          'mealStatus', 'reportedDiscomfort', 'assistanceRequested',
+          'notes', 'submittedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.mood in ['Very good', 'Good', 'Average', 'Not feeling well', 'Need assistance']
+        && data.sleepQuality in ['Yes', 'Partially', 'No']
+        && data.medicationStatus in ['Yes', 'Some', 'Not yet', 'Not applicable']
+        && data.mealStatus in ['Yes', 'Partially', 'Not yet']
+        && data.reportedDiscomfort in ['No', 'Yes', 'Prefer not to answer']
+        && data.assistanceRequested is bool
+        && isValidOptionalString(data, 'notes', 300)
+        && data.submittedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEyeHealthRecord(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'lastExamDate', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'lastExamDate', 'nextExamDate', 'rightEyeRx', 'leftEyeRx',
+          'iopRight', 'iopLeft', 'visualAcuity', 'conditions', 'eyeDrops',
+          'surgeries', 'notes', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && data.lastExamDate is string && data.lastExamDate.size() >= 8 && data.lastExamDate.size() <= 20
+        && isValidOptionalString(data, 'nextExamDate', 20)
+        && isValidOptionalString(data, 'rightEyeRx', 80)
+        && isValidOptionalString(data, 'leftEyeRx', 80)
+        && isValidOptionalString(data, 'iopRight', 30)
+        && isValidOptionalString(data, 'iopLeft', 30)
+        && isValidOptionalString(data, 'visualAcuity', 60)
+        && (!('conditions' in data) || (data.conditions is list && data.conditions.size() <= 10 && (data.conditions.size() == 0 || data.conditions[0] is string)))
+        && isValidOptionalString(data, 'eyeDrops', 240)
+        && isValidOptionalString(data, 'surgeries', 240)
+        && isValidOptionalString(data, 'notes', 300)
+        && isValidId(data.recordedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'doctorName', 'specialty', 'appointmentDate',
+          'status', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'doctorName', 'specialty', 'clinicName', 'appointmentDate',
+          'appointmentTime', 'reason', 'documentsToCarry', 'status',
+          'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && data.doctorName is string && data.doctorName.size() >= 1 && data.doctorName.size() <= 120
+        && data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 60
+        && isValidOptionalString(data, 'clinicName', 140)
+        && data.appointmentDate is string && data.appointmentDate.size() >= 8 && data.appointmentDate.size() <= 20
+        && isValidOptionalString(data, 'appointmentTime', 20)
+        && isValidOptionalString(data, 'reason', 200)
+        && isValidOptionalString(data, 'documentsToCarry', 200)
+        && data.status in ['Scheduled', 'Completed', 'Rescheduled', 'Cancelled']
+        && isValidId(data.recordedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssistanceRequest(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'seniorName', 'message', 'status', 'deliveryNote',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'seniorName', 'message', 'locationText', 'status',
+          'deliveryNote', 'acknowledgedByUid', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.seniorId == seniorId
+        && data.seniorName is string && data.seniorName.size() >= 1 && data.seniorName.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 300
+        && isValidOptionalString(data, 'locationText', 200)
+        && data.status in ['open', 'acknowledged']
+        && data.deliveryNote is string && data.deliveryNote.size() >= 1 && data.deliveryNote.size() <= 200
+        && isValidOptionalString(data, 'acknowledgedByUid', 128)
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyMessage(data, seniorId) {
+      return data.keys().hasAll([
+          'seniorId', 'senderUid', 'senderName', 'senderRole',
+          'messageType', 'text', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'seniorId', 'senderUid', 'senderName', 'senderRole',
+          'messageType', 'text', 'createdAt'
+        ])
+        && data.seniorId == seniorId
+        && data.senderUid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.senderRole in ['senior', 'family']
+        && data.messageType in ['message', 'call_request', 'wellbeing_note']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /users/{userId}
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'easyMode', 'textSize', 'highContrast',
+            'onboardingCompleted', 'accountStatus', 'consentAcceptedAt', 'updatedAt', 'lastLoginAt'
+          ])
+          || (
+            existing().onboardingCompleted == false
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'onboardingCompleted', 'consentAcceptedAt', 'displayName', 'updatedAt'
+            ])
+          )
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /family_invitations/{invitationId}
+    // -------------------------------------------------------------------------
+    match /family_invitations/{invitationId} {
+      allow get: if isSignedIn()
+        && isValidId(invitationId)
+        && (
+          existing().seniorId == request.auth.uid
+          || (isEmailVerified() && existing().invitedEmail == request.auth.token.email.lower())
+        );
+
+      allow list: if isSignedIn()
+        && existing().seniorId == request.auth.uid;
+
+      allow create: if isEmailVerified()
+        && isValidId(invitationId)
+        && isValidFamilyInvitation(incoming(), invitationId)
+        && incoming().seniorId == request.auth.uid
+        && incoming().status == 'pending'
+        && !('acceptedByUid' in incoming())
+        && incoming().expiresAt > request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/senior_profiles/$(request.auth.uid));
+
+      allow update: if isEmailVerified()
+        && isValidId(invitationId)
+        && isValidFamilyInvitation(incoming(), invitationId)
+        && existing().status == 'pending'
+        && incoming().seniorId == existing().seniorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().seniorId == request.auth.uid
+            && incoming().status == 'revoked'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            existing().invitedEmail == request.auth.token.email.lower()
+            && request.time < existing().expiresAt
+            && incoming().status == 'accepted'
+            && incoming().acceptedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/family_connections/$(existing().seniorId + '_' + request.auth.uid))
+          )
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /family_connections/{connectionId}
+    // -------------------------------------------------------------------------
+    match /family_connections/{connectionId} {
+      allow get: if isSignedIn()
+        && isValidConnectionId(connectionId)
+        && (existing().seniorId == request.auth.uid || existing().familyMemberUid == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (existing().seniorId == request.auth.uid || existing().familyMemberUid == request.auth.uid);
+
+      allow create: if isEmailVerified()
+        && isValidConnectionId(connectionId)
+        && isValidFamilyConnection(incoming(), connectionId)
+        && incoming().familyMemberUid == request.auth.uid
+        && incoming().familyMemberEmail == request.auth.token.email.lower()
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/family_invitations/$(incoming().invitationId))
+        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.status == 'pending'
+        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.seniorId == incoming().seniorId
+        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.invitedEmail == request.auth.token.email.lower()
+        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.relationship == incoming().relationship
+        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.accessLevel == incoming().accessLevel
+        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.permissions == incoming().permissions
+        && request.time < get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.expiresAt;
+
+      allow update: if isEmailVerified()
+        && isValidConnectionId(connectionId)
+        && isValidFamilyConnection(incoming(), connectionId)
+        && existing().seniorId == request.auth.uid
+        && incoming().seniorId == existing().seniorId
+        && incoming().familyMemberUid == existing().familyMemberUid
+        && incoming().invitationId == existing().invitationId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['permissions', 'accessLevel', 'status', 'updatedAt']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /senior_profiles/{seniorId} & Subcollections
+    // -------------------------------------------------------------------------
+    match /senior_profiles/{seniorId} {
+      allow get: if isSignedIn()
+        && isValidId(seniorId)
+        && (
+          isSeniorOwner(seniorId)
+          || canFamilyRead(seniorId, 'profile')
+          || canFamilyRead(seniorId, 'emergency')
+        );
+
+      allow create: if isEmailVerified()
+        && isValidId(seniorId)
+        && isSeniorOwner(seniorId)
+        && isValidSeniorProfile(incoming(), seniorId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(seniorId)
+        && isSeniorOwner(seniorId)
+        && isValidSeniorProfile(incoming(), seniorId)
+        && incoming().seniorId == existing().seniorId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'dateOfBirth', 'gender', 'mobile', 'city', 'livingArrangement',
+          'bloodGroup', 'medicalConditions', 'allergies', 'surgeries', 'mobilityNotes',
+          'visionNotes', 'hearingNotes', 'primaryContactName', 'primaryContactRelation',
+          'primaryContactPhone', 'secondaryContactName', 'secondaryContactPhone',
+          'preferredHospital', 'treatingPhysician', 'emergencyAddress',
+          'hydrationTargetMl', 'updatedAt'
+        ]);
+
+      // Subcollection: health_measurements
+      match /health_measurements/{measurementId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(measurementId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'measurements'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'measurements'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(measurementId)
+          && isValidHealthMeasurement(incoming(), seniorId)
+          && incoming().createdAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'measurements'));
+        allow delete: if isEmailVerified() && isValidId(seniorId) && isValidId(measurementId)
+          && isSeniorOwner(seniorId);
+      }
+
+      // Subcollection: medications
+      match /medications/{medicationId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(medicationId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'medications'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'medications'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(medicationId)
+          && isValidMedication(incoming(), seniorId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'medications'));
+        allow update: if isEmailVerified() && isValidId(seniorId) && isValidId(medicationId)
+          && isValidMedication(incoming(), seniorId)
+          && incoming().seniorId == existing().seniorId
+          && incoming().recordedByUid == existing().recordedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'medicineName', 'genericName', 'category', 'strength', 'dosage',
+            'timeSlots', 'foodTiming', 'prescribingDoctor', 'refillDate',
+            'instructions', 'status', 'updatedAt'
+          ])
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'medications'));
+        allow delete: if isEmailVerified() && isValidId(seniorId) && isValidId(medicationId)
+          && isSeniorOwner(seniorId);
+      }
+
+      // Subcollection: medication_logs
+      match /medication_logs/{logId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(logId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'medications'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'medications'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(logId)
+          && isValidMedicationLog(incoming(), seniorId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'medications'));
+        allow update: if isEmailVerified() && isValidId(seniorId) && isValidId(logId)
+          && isValidMedicationLog(incoming(), seniorId)
+          && incoming().seniorId == existing().seniorId
+          && incoming().medicationId == existing().medicationId
+          && incoming().dateKey == existing().dateKey
+          && incoming().slot == existing().slot
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['adherenceStatus', 'recordedByUid', 'updatedAt'])
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'medications'));
+      }
+
+      // Subcollection: daily_checkins
+      match /daily_checkins/{checkinId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(checkinId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'checkins'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'checkins'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(checkinId)
+          && isValidDailyCheckin(incoming(), seniorId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'checkins'));
+        allow update: if isEmailVerified() && isValidId(seniorId) && isValidId(checkinId)
+          && isValidDailyCheckin(incoming(), seniorId)
+          && incoming().seniorId == existing().seniorId
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'mood', 'sleepQuality', 'medicationStatus', 'mealStatus',
+            'reportedDiscomfort', 'assistanceRequested', 'notes', 'submittedByUid', 'updatedAt'
+          ])
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'checkins'));
+      }
+
+      // Subcollection: eye_health_records
+      match /eye_health_records/{recordId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(recordId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'eyeHealth'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'eyeHealth'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(recordId)
+          && isValidEyeHealthRecord(incoming(), seniorId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'eyeHealth'));
+        allow update: if isEmailVerified() && isValidId(seniorId) && isValidId(recordId)
+          && isValidEyeHealthRecord(incoming(), seniorId)
+          && incoming().seniorId == existing().seniorId
+          && incoming().recordedByUid == existing().recordedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastExamDate', 'nextExamDate', 'rightEyeRx', 'leftEyeRx',
+            'iopRight', 'iopLeft', 'visualAcuity', 'conditions',
+            'eyeDrops', 'surgeries', 'notes', 'updatedAt'
+          ])
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'eyeHealth'));
+      }
+
+      // Subcollection: appointments
+      match /appointments/{appointmentId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(appointmentId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'appointments'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'appointments'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(appointmentId)
+          && isValidAppointment(incoming(), seniorId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'appointments'));
+        allow update: if isEmailVerified() && isValidId(seniorId) && isValidId(appointmentId)
+          && isValidAppointment(incoming(), seniorId)
+          && incoming().seniorId == existing().seniorId
+          && incoming().recordedByUid == existing().recordedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'doctorName', 'specialty', 'clinicName', 'appointmentDate',
+            'appointmentTime', 'reason', 'documentsToCarry', 'status', 'updatedAt'
+          ])
+          && (isSeniorOwner(seniorId) || canFamilyEdit(seniorId, 'appointments'));
+        allow delete: if isEmailVerified() && isValidId(seniorId) && isValidId(appointmentId)
+          && isSeniorOwner(seniorId);
+      }
+
+      // Subcollection: assistance_requests
+      match /assistance_requests/{requestId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(requestId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'emergency'));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'emergency'));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(requestId)
+          && isValidAssistanceRequest(incoming(), seniorId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().status == 'open'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isSeniorOwner(seniorId);
+        allow update: if isEmailVerified() && isValidId(seniorId) && isValidId(requestId)
+          && isValidAssistanceRequest(incoming(), seniorId)
+          && existing().status == 'open'
+          && incoming().status == 'acknowledged'
+          && incoming().acknowledgedByUid == request.auth.uid
+          && incoming().seniorId == existing().seniorId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledgedByUid', 'updatedAt'])
+          && (isSeniorOwner(seniorId) || canFamilyRead(seniorId, 'emergency'));
+      }
+
+      // Subcollection: family_messages
+      match /family_messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(seniorId) && isValidId(messageId)
+          && (isSeniorOwner(seniorId) || hasActiveFamilyConnection(seniorId));
+        allow list: if isSignedIn() && isValidId(seniorId)
+          && (isSeniorOwner(seniorId) || hasActiveFamilyConnection(seniorId));
+        allow create: if isEmailVerified() && isValidId(seniorId) && isValidId(messageId)
+          && isValidFamilyMessage(incoming(), seniorId)
+          && incoming().createdAt == request.time
+          && (
+            (isSeniorOwner(seniorId) && incoming().senderRole == 'senior')
+            || (hasActiveFamilyConnection(seniorId) && incoming().senderRole == 'family')
+          );
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Senior Citizen Care 360°",
+  "description": "Even When You Are Far, Care Is Always Near. A simple senior citizen health, daily wellbeing, eye care, and family coordination companion.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
