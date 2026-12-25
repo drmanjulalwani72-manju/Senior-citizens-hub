@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, HeartHandshake, User } from 'lucide-react';
-import { calculateAge } from '../lib/careStore';
 import type { LivingArrangement, SeniorProfile, UserRole } from '../types/care';
+import { DateOfBirthInput } from './DateOfBirthInput';
 import type { LegalDocType } from './LegalModal';
 
 interface OnboardingWizardProps {
@@ -62,8 +62,6 @@ export function OnboardingWizard({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const computedAge = calculateAge(dateOfBirth);
 
   const toggleCondition = (item: string) => {
     setConditions((prev) =>
@@ -242,17 +240,11 @@ export function OnboardingWizard({
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-[#1F1B24] mb-1.5">
-                    Date of Birth {computedAge !== null && <span className="text-[#00897B]">({computedAge} yrs)</span>}
-                  </label>
-                  <input
-                    type="date"
-                    value={dateOfBirth}
-                    onChange={(e) => setDateOfBirth(e.target.value)}
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
+                <DateOfBirthInput
+                  value={dateOfBirth}
+                  onChange={setDateOfBirth}
+                  idPrefix="onboarding-dob"
+                />
                 <div>
                   <label className="block text-sm font-medium text-[#1F1B24] mb-1.5">City</label>
                   <input

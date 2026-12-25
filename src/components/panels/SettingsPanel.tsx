@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CheckCircle2, Download, LogOut, Trash2 } from 'lucide-react';
 import { useAccessibility } from '../../context/AccessibilityContext';
 import type { LivingArrangement, SeniorDataset, SeniorProfile, TextSize, UserRole } from '../../types/care';
+import { DateOfBirthInput } from '../DateOfBirthInput';
 
 interface SettingsPanelProps {
   role: UserRole;
@@ -37,6 +38,7 @@ export function SettingsPanel({
 
   const p = dataset.profile;
   const [fullName, setFullName] = useState(p?.fullName || displayName);
+  const [dateOfBirth, setDateOfBirth] = useState(p?.dateOfBirth || '');
   const [city, setCity] = useState(p?.city || '');
   const [livingArrangement, setLivingArrangement] = useState<LivingArrangement>(
     p?.livingArrangement || 'Living alone'
@@ -63,7 +65,7 @@ export function SettingsPanel({
     try {
       await onSaveProfile({
         fullName: fullName.trim() || displayName,
-        dateOfBirth: p?.dateOfBirth,
+        dateOfBirth: dateOfBirth || undefined,
         city: city.trim() || undefined,
         mobile: p?.mobile,
         livingArrangement,
@@ -221,6 +223,11 @@ export function SettingsPanel({
                 className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
               />
             </div>
+            <DateOfBirthInput
+              value={dateOfBirth}
+              onChange={setDateOfBirth}
+              idPrefix="settings-dob"
+            />
             <div>
               <label className="block text-sm font-medium mb-1">City</label>
               <input
