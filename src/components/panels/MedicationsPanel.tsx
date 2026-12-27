@@ -1,6 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Check, Clock, Pill, Plus, Trash2, X } from 'lucide-react';
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  AlertCircle,
+  Check,
+  Clock,
+  Moon,
+  Pill,
+  Plus,
+  Sun,
+  Sunrise,
+  Sunset,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { getTodayDateKey } from '../../lib/careStore';
 import type {
   AdherenceStatus,
@@ -10,6 +21,7 @@ import type {
   MedicationLog,
   TimeSlot,
 } from '../../types/care';
+import { CircularProgressRing } from '../CircularProgressRing';
 
 interface MedicationsPanelProps {
   medications: Medication[];
@@ -27,16 +39,15 @@ interface MedicationsPanelProps {
   }) => Promise<void>;
 }
 
-const SLOTS: TimeSlot[] = ['Morning', 'Afternoon', 'Evening', 'Bedtime'];
-const CATEGORIES: MedicationCategory[] = [
-  'Tablet',
-  'Capsule',
-  'Eye Drops',
-  'Inhaler',
-  'Injection',
-  'Insulin',
-  'Syrup',
-  'Other',
+const SLOTS: Array<{
+  slot: TimeSlot;
+  icon: typeof Sun;
+  badgeBg: string;
+}> = [
+  { slot: 'Morning', icon: Sunrise, badgeBg: 'bg-[#FFF4CC] text-[#9A6D00]' },
+  { slot: 'Afternoon', icon: Sun, badgeBg: 'bg-[#E1F0FF] text-[#1D63B8]' },
+  { slot: 'Evening', icon: Sunset, badgeBg: 'bg-[#FFE8D9] text-[#C2541A]' },
+  { slot: 'Bedtime', icon: Moon, badgeBg: 'bg-[#F0E7FA] text-[#7C4DAD]' },
 ];
 
 export function MedicationsPanel({
@@ -49,98 +60,77 @@ export function MedicationsPanel({
   onRemoveMedication,
   onLogDose,
 }: MedicationsPanelProps) {
-  const todayKey = getTodayDateKey();
   const [showAdd, setShowAdd] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [medicineName, setMedicineName] = useState('');
-  const [strength, setStrength] = useState('');
-  const [dosage, setDosage] = useState('1 tablet');
+  const [dosage, setDosage] = useState('');
   const [category, setCategory] = useState<MedicationCategory>('Tablet');
   const [foodTiming, setFoodTiming] = useState<FoodTiming>('After food');
-  const [selectedSlots, setSelectedSlots] = useState<TimeSlot[]>(['Morning']);
-  const [refillDate, setRefillDate] = useState('');
+  const [timeSlots, setTimeSlots] = useState<TimeSlot[]>(['Morning']);
   const [prescribingDoctor, setPrescribingDoctor] = useState('');
+  const [refillDate, setRefillDate] = useState('');
+  const [instructions, setInstructions] = useState('');
   const [saving, setSaving] = useState(false);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [busyDose, setBusyDose] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const activeMeds = useMemo(
-    () => medications.filter((m) => m.status === 'active'),
-    [medications]
-  );
+  const today = getTodayDateKey();
+  const activeMeds = medications.filter((m) => m.status === 'active');
+  const todayLogs = logs.filter((l) => l.dateKey === today);
 
-  const todayStatusMap = useMemo(() => {
-    const map = new Map<string, AdherenceStatus>();
-    logs
-      .filter((l) => l.dateKey === todayKey)
-      .forEach((l) => map.set(`${l.medicationId}_${l.slot}`, l.adherenceStatus));
-    return map;
-  }, [logs, todayKey]);
+  const totalSlotsToday = activeMeds.reduce((sum, m) => sum + m.timeSlots.length, 0);
+  const takenTodayCount = todayLogs.filter((l) => l.adherenceStatus === 'taken').length;
 
-  const adherenceChartData = useMemo(() => {
-    const days: Array<{ label: string; taken: number; missedOrDelayed: number }> = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const dk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-        d.getDate()
-      ).padStart(2, '0')}`;
-      const dayLogs = logs.filter((l) => l.dateKey === dk);
-      days.push({
-        label: d.toLocaleDateString('en-IN', { weekday: 'short' }),
-        taken: dayLogs.filter((l) => l.adherenceStatus === 'taken').length,
-        missedOrDelayed: dayLogs.filter(
-          (l) => l.adherenceStatus === 'missed' || l.adherenceStatus === 'delayed'
-        ).length,
-      });
-    }
-    return days;
-  }, [logs]);
+  const upcomingRefills = useMemo(() => {
+    return activeMeds.filter((m) => {
+      if (!m.refillDate) return false;
+      const diff = Math.ceil(
+        (new Date(m.refillDate + 'T00:00:00').getTime() - new Date(today + 'T00:00:00').getTime()) /
+          86400000
+      );
+      return diff <= 7;
+    });
+  }, [activeMeds, today]);
 
   const toggleSlot = (slot: TimeSlot) => {
-    setSelectedSlots((prev) =>
-      prev.includes(slot)
-        ? prev.length > 1
-          ? prev.filter((s) => s !== slot)
-          : prev
-        : [...prev, slot]
+    setTimeSlots((prev) =>
+      prev.includes(slot) ? (prev.length > 1 ? prev.filter((s) => s !== slot) : prev) : [...prev, slot]
     );
   };
 
-  const handleAddSubmit = async (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!medicineName.trim()) return;
+    if (!medicineName.trim() || !dosage.trim()) return;
     setSaving(true);
     try {
       await onAddMedication({
         medicineName: medicineName.trim(),
-        strength: strength.trim() || undefined,
-        dosage: dosage.trim() || '1 dose',
+        dosage: dosage.trim(),
         category,
-        timeSlots: selectedSlots,
+        timeSlots,
         foodTiming,
         prescribingDoctor: prescribingDoctor.trim() || undefined,
         refillDate: refillDate || undefined,
+        instructions: instructions.trim() || undefined,
         status: 'active',
         recordedByUid: currentUid,
       });
       setMedicineName('');
-      setStrength('');
-      setDosage('1 tablet');
-      setRefillDate('');
+      setDosage('');
       setPrescribingDoctor('');
+      setRefillDate('');
+      setInstructions('');
       setShowAdd(false);
+      setToast('Medicine added ✓');
+      setTimeout(() => setToast(null), 2000);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleMark = async (
-    med: Medication,
-    slot: TimeSlot,
-    status: AdherenceStatus
-  ) => {
-    if (!canEdit) return;
-    const key = `${med.id}_${slot}`;
-    setBusyKey(key);
+  const handleDoseAction = async (med: Medication, slot: TimeSlot, status: AdherenceStatus) => {
+    const key = `${med.id}-${slot}`;
+    setBusyDose(key);
     try {
       await onLogDose({
         medicationId: med.id,
@@ -148,298 +138,344 @@ export function MedicationsPanel({
         slot,
         status,
       });
+      setToast('Recorded ✓');
+      setTimeout(() => setToast(null), 1800);
     } finally {
-      setBusyKey(null);
+      setBusyDose(null);
     }
   };
 
+  const getLogStatus = (medId: string, slot: TimeSlot): AdherenceStatus | null => {
+    const log = todayLogs.find((l) => l.medicationId === medId && l.slot === slot);
+    return log ? log.adherenceStatus : null;
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1F1B24]">
-            My Medicines
-          </h1>
-          <p className="text-[#5B5366] text-base">
-            Tap Taken as you go through your day. Never double a missed dose without asking your doctor.
-          </p>
+    <div className="space-y-3.5">
+      {/* Compact Progress Header */}
+      <div className="app-card p-3.5 flex items-center justify-between gap-3">
+        <div className="space-y-2 min-w-0">
+          <div>
+            <h1 className="font-display text-[20px] font-bold text-[#292638] leading-tight">
+              Medicines
+            </h1>
+            <p className="text-xs text-[#626273] mt-0.5">
+              {totalSlotsToday > 0 ? `${takenTodayCount}/${totalSlotsToday} taken today` : 'No doses scheduled'}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setShowAdd((v) => !v)}
+                className="h-9 px-3 rounded-xl bg-[#7C4DAD] text-white font-semibold text-xs inline-flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {showAdd ? 'Close' : 'Add'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowHistory((v) => !v)}
+              className="h-9 px-3 rounded-xl bg-[#FAFAFC] border border-[#EAE6F2] text-[#292638] font-semibold text-xs"
+            >
+              {showHistory ? 'Hide History' : 'History'}
+            </button>
+          </div>
         </div>
 
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => setShowAdd((v) => !v)}
-            className="inline-flex items-center gap-2 min-h-[48px] px-5 rounded-xl bg-[#6A1B9A] text-white font-semibold hover:bg-[#53147A] transition-colors"
-          >
-            {showAdd ? <X className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
-            {showAdd ? 'Cancel' : 'Add Medicine'}
-          </button>
-        )}
+        <CircularProgressRing
+          value={takenTodayCount}
+          max={Math.max(totalSlotsToday, 1)}
+          size={68}
+          strokeWidth={7}
+          color="#7C4DAD"
+          trackColor="#F0E7FA"
+          label={totalSlotsToday > 0 ? `${takenTodayCount}/${totalSlotsToday}` : '0'}
+          sublabel="Today"
+        />
       </div>
 
+      {toast && (
+        <div className="p-2.5 rounded-xl bg-[#DDF5E8] text-[#145A3C] text-xs font-semibold text-center">
+          {toast}
+        </div>
+      )}
+
+      {/* Refill Reminder */}
+      {upcomingRefills.length > 0 && (
+        <div className="p-3 rounded-xl bg-[#FFF4CC] flex items-center gap-2 text-xs text-[#7A5600]">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span className="font-semibold truncate">
+            Refill soon: {upcomingRefills.map((m) => m.medicineName).join(', ')}
+          </span>
+        </div>
+      )}
+
+      {/* Add Medicine Form */}
       {showAdd && canEdit && (
-        <form
-          onSubmit={handleAddSubmit}
-          className="bg-white border border-[#6A1B9A]/40 rounded-2xl p-6 space-y-4"
-        >
-          <h2 className="font-display text-xl font-bold text-[#1F1B24]">Add Prescribed Medicine</h2>
-
-          <div className="grid sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-sm font-medium text-[#1F1B24] mb-1">Medicine Name</label>
-              <input
-                type="text"
-                required
-                value={medicineName}
-                onChange={(e) => setMedicineName(e.target.value)}
-                placeholder="e.g. Amlodipine or Timolol Eye Drops"
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[#1F1B24] mb-1">Strength</label>
-              <input
-                type="text"
-                value={strength}
-                onChange={(e) => setStrength(e.target.value)}
-                placeholder="e.g. 5 mg"
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-              />
-            </div>
+        <form onSubmit={handleAdd} className="app-card p-3.5 space-y-2.5">
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              required
+              value={medicineName}
+              onChange={(e) => setMedicineName(e.target.value)}
+              placeholder="Medicine name"
+              className="h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+            />
+            <input
+              type="text"
+              required
+              value={dosage}
+              onChange={(e) => setDosage(e.target.value)}
+              placeholder="Dose (e.g. 5 mg)"
+              className="h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+            />
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value as MedicationCategory)}
+              className="h-10 px-2.5 rounded-xl border border-[#EAE6F2] bg-white text-xs font-semibold"
+            >
+              <option value="Tablet">Tablet</option>
+              <option value="Capsule">Capsule</option>
+              <option value="Eye Drops">Eye Drops</option>
+              <option value="Inhaler">Inhaler</option>
+              <option value="Syrup">Syrup</option>
+              <option value="Injection">Injection</option>
+              <option value="Insulin">Insulin</option>
+              <option value="Other">Other</option>
+            </select>
+            <select
+              value={foodTiming}
+              onChange={(e) => setFoodTiming(e.target.value as FoodTiming)}
+              className="h-10 px-2.5 rounded-xl border border-[#EAE6F2] bg-white text-xs font-semibold"
+            >
+              <option value="Before food">Before food</option>
+              <option value="After food">After food</option>
+              <option value="With food">With food</option>
+              <option value="Anytime">Anytime</option>
+            </select>
           </div>
 
-          <div className="grid sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-[#1F1B24] mb-1">Type</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as MedicationCategory)}
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC] bg-white"
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[#1F1B24] mb-1">Dose</label>
-              <input
-                type="text"
-                value={dosage}
-                onChange={(e) => setDosage(e.target.value)}
-                placeholder="e.g. 1 tablet / 1 drop"
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[#1F1B24] mb-1">Food Timing</label>
-              <select
-                value={foodTiming}
-                onChange={(e) => setFoodTiming(e.target.value as FoodTiming)}
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC] bg-white"
-              >
-                {(['Before food', 'After food', 'With food', 'Anytime'] as FoodTiming[]).map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {SLOTS.map(({ slot }) => {
+              const active = timeSlots.includes(slot);
+              return (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => toggleSlot(slot)}
+                  className={`h-9 rounded-lg text-[11px] font-semibold border ${
+                    active
+                      ? 'bg-[#7C4DAD] text-white border-[#7C4DAD]'
+                      : 'bg-[#FAFAFC] text-[#292638] border-[#EAE6F2]'
+                  }`}
+                >
+                  {slot}
+                </button>
+              );
+            })}
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-[#1F1B24] mb-2">When to take</label>
-            <div className="flex flex-wrap gap-2">
-              {SLOTS.map((slot) => {
-                const active = selectedSlots.includes(slot);
-                return (
-                  <button
-                    key={slot}
-                    type="button"
-                    onClick={() => toggleSlot(slot)}
-                    className={`min-h-[44px] px-4 rounded-xl border text-sm font-semibold ${
-                      active
-                        ? 'bg-[#6A1B9A] text-white border-[#6A1B9A]'
-                        : 'bg-[#FAF9F6] text-[#1F1B24] border-[#E5DFEC]'
-                    }`}
-                  >
-                    {slot}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={prescribingDoctor}
+              onChange={(e) => setPrescribingDoctor(e.target.value)}
+              placeholder="Doctor (optional)"
+              className="h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+            />
+            <input
+              type="date"
+              value={refillDate}
+              onChange={(e) => setRefillDate(e.target.value)}
+              className="h-10 px-3 rounded-xl border border-[#EAE6F2] font-mono-num text-xs"
+            />
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-[#1F1B24] mb-1">
-                Prescribing Doctor (Optional)
-              </label>
-              <input
-                type="text"
-                value={prescribingDoctor}
-                onChange={(e) => setPrescribingDoctor(e.target.value)}
-                placeholder="Dr. Name"
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[#1F1B24] mb-1">
-                Refill Reminder Date (Optional)
-              </label>
-              <input
-                type="date"
-                value={refillDate}
-                onChange={(e) => setRefillDate(e.target.value)}
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-              />
-            </div>
-          </div>
+          <input
+            type="text"
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+            placeholder="Instructions (optional)"
+            className="w-full h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+          />
 
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[48px] px-6 rounded-xl bg-[#6A1B9A] text-white font-semibold hover:bg-[#53147A]"
+            className="w-full h-10 rounded-xl bg-[#7C4DAD] text-white font-semibold text-xs"
           >
             {saving ? 'Saving...' : 'Save Medicine'}
           </button>
         </form>
       )}
 
-      {/* Daily Slot Lists */}
+      {/* Time-of-Day Medicine Cards */}
       {activeMeds.length === 0 ? (
-        <div className="bg-white border border-[#E5DFEC] rounded-2xl p-10 text-center">
-          <Pill className="w-9 h-9 text-[#6A1B9A]/60 mx-auto mb-3" />
-          <p className="font-display font-semibold text-lg text-[#1F1B24] mb-1">
-            No medicines added yet
-          </p>
-          <p className="text-[#5B5366] text-base">
-            Tap Add Medicine above to set up your simple morning and evening list.
-          </p>
+        <div className="app-card p-6 text-center space-y-1">
+          <Pill className="w-7 h-7 text-[#7C4DAD] mx-auto" />
+          <p className="text-sm font-bold text-[#292638]">No medicines added yet</p>
         </div>
       ) : (
-        <div className="grid md:grid-cols-2 gap-5">
-          {SLOTS.map((slot) => {
+        <div className="space-y-3">
+          {SLOTS.map(({ slot, icon: SlotIcon, badgeBg }) => {
             const slotMeds = activeMeds.filter((m) => m.timeSlots.includes(slot));
             if (slotMeds.length === 0) return null;
             return (
-              <div key={slot} className="bg-white border border-[#E5DFEC] rounded-2xl p-5">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="font-display text-xl font-bold text-[#1F1B24]">{slot}</h2>
-                  <span className="font-mono-num text-xs text-[#5B5366]">
-                    {slotMeds.length} {slotMeds.length === 1 ? 'dose' : 'doses'}
+              <section key={slot} className="space-y-2">
+                <div className="flex items-center gap-2 px-0.5">
+                  <span className={`w-7 h-7 rounded-lg flex items-center justify-center ${badgeBg}`}>
+                    <SlotIcon className="w-4 h-4" />
                   </span>
+                  <h2 className="font-display text-[15px] font-semibold text-[#292638]">{slot}</h2>
                 </div>
 
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {slotMeds.map((med) => {
-                    const currentStatus = todayStatusMap.get(`${med.id}_${slot}`);
-                    const isBusy = busyKey === `${med.id}_${slot}`;
+                    const status = getLogStatus(med.id, slot);
+                    const isBusy = busyDose === `${med.id}-${slot}`;
                     return (
-                      <div
-                        key={`${med.id}_${slot}`}
-                        className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC]"
-                      >
-                        <div className="flex items-start justify-between gap-2 mb-2">
-                          <div>
-                            <p className="font-semibold text-base text-[#1F1B24]">
-                              {med.medicineName} {med.strength && <span className="font-mono-num text-sm text-[#5B5366]">{med.strength}</span>}
-                            </p>
-                            <p className="text-sm text-[#5B5366]">
-                              {med.dosage} · {med.foodTiming}
-                              {med.refillDate ? ` · Refill ${med.refillDate}` : ''}
-                            </p>
-                          </div>
-                          {canDelete && onRemoveMedication && (
-                            <button
-                              type="button"
-                              aria-label={`Delete ${med.medicineName}`}
-                              onClick={() => onRemoveMedication(med.id)}
-                              className="p-2 text-[#5B5366] hover:text-[#D32F2F] rounded-lg"
+                      <div key={`${med.id}-${slot}`} className="app-card p-3 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                                status === 'taken'
+                                  ? 'bg-[#DDF5E8] text-[#147A50]'
+                                  : status === 'missed'
+                                  ? 'bg-[#FCE4EC] text-[#D32F2F]'
+                                  : 'bg-[#F0E7FA] text-[#7C4DAD]'
+                              }`}
                             >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
+                              <Pill className="w-4 h-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-[#292638] truncate">
+                                {med.medicineName}
+                              </p>
+                              <p className="text-xs text-[#626273] truncate">
+                                {med.dosage} · {med.foodTiming}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                                status === 'taken'
+                                  ? 'bg-[#DDF5E8] text-[#145A3C]'
+                                  : status === 'missed'
+                                  ? 'bg-[#FCE4EC] text-[#B91C1C]'
+                                  : status === 'delayed'
+                                  ? 'bg-[#F0E7FA] text-[#7C4DAD]'
+                                  : 'bg-[#FFF4CC] text-[#8A6100]'
+                              }`}
+                            >
+                              {status === 'taken'
+                                ? 'Taken ✓'
+                                : status === 'missed'
+                                ? 'Missed'
+                                : status === 'delayed'
+                                ? 'Later'
+                                : 'Pending'}
+                            </span>
+                            {canDelete && onRemoveMedication && (
+                              <button
+                                type="button"
+                                onClick={() => onRemoveMedication(med.id)}
+                                aria-label="Remove"
+                                className="w-8 h-8 rounded-lg text-[#626273] hover:text-[#D32F2F] flex items-center justify-center"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
 
-                        {canEdit ? (
-                          <div className="flex flex-wrap gap-2 mt-3">
+                        {canEdit && (
+                          <div className="grid grid-cols-3 gap-1.5">
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => handleMark(med, slot, 'taken')}
-                              className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 border ${
-                                currentStatus === 'taken'
-                                  ? 'bg-[#00897B] text-white border-[#00897B]'
-                                  : 'bg-white text-[#1F1B24] border-[#E5DFEC] hover:bg-[#E8F5E9]'
+                              onClick={() => handleDoseAction(med, slot, 'taken')}
+                              className={`h-9 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 ${
+                                status === 'taken'
+                                  ? 'bg-[#147A50] text-white'
+                                  : 'bg-[#DDF5E8] text-[#145A3C]'
                               }`}
                             >
-                              <Check className="w-4 h-4" />
+                              <Check className="w-3.5 h-3.5" />
                               Taken
                             </button>
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => handleMark(med, slot, 'delayed')}
-                              className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 border ${
-                                currentStatus === 'delayed'
-                                  ? 'bg-[#D4AF37] text-[#1F1B24] border-[#D4AF37]'
-                                  : 'bg-white text-[#1F1B24] border-[#E5DFEC]'
+                              onClick={() => handleDoseAction(med, slot, 'missed')}
+                              className={`h-9 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 ${
+                                status === 'missed'
+                                  ? 'bg-[#D32F2F] text-white'
+                                  : 'bg-[#FCE4EC] text-[#B91C1C]'
                               }`}
                             >
-                              <Clock className="w-4 h-4" />
-                              Delayed
+                              <X className="w-3.5 h-3.5" />
+                              Skipped
                             </button>
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => handleMark(med, slot, 'missed')}
-                              className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold border ${
-                                currentStatus === 'missed'
-                                  ? 'bg-[#D32F2F] text-white border-[#D32F2F]'
-                                  : 'bg-white text-[#1F1B24] border-[#E5DFEC]'
+                              onClick={() => handleDoseAction(med, slot, 'delayed')}
+                              className={`h-9 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 ${
+                                status === 'delayed'
+                                  ? 'bg-[#7C4DAD] text-white'
+                                  : 'bg-[#F0E7FA] text-[#7C4DAD]'
                               }`}
                             >
-                              Missed
+                              <Clock className="w-3.5 h-3.5" />
+                              Later
                             </button>
                           </div>
-                        ) : (
-                          <p className="text-sm font-medium text-[#00897B] mt-2">
-                            Today: {currentStatus ? currentStatus.toUpperCase() : 'Not recorded yet'}
-                          </p>
                         )}
                       </div>
                     );
                   })}
                 </div>
-              </div>
+              </section>
             );
           })}
         </div>
       )}
 
-      {/* 7-Day Adherence Chart */}
-      <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6">
-        <h2 className="font-display text-lg font-bold text-[#1F1B24] mb-1">
-          7-Day Medicine Log
-        </h2>
-        <p className="text-sm text-[#5B5366] mb-4">
-          Doses marked Taken vs Delayed or Missed over the last 7 days.
-        </p>
-        <div className="h-52 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={adherenceChartData}>
-              <XAxis dataKey="label" stroke="#5B5366" fontSize={12} />
-              <YAxis allowDecimals={false} stroke="#5B5366" fontSize={12} />
-              <Tooltip />
-              <Bar dataKey="taken" name="Taken" fill="#00897B" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="missedOrDelayed" name="Delayed / Missed" fill="#D4AF37" radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+      {/* History */}
+      {showHistory && (
+        <div className="app-card p-3.5 space-y-2">
+          <h2 className="font-display text-[15px] font-semibold text-[#292638]">Dose History</h2>
+          {logs.length === 0 ? (
+            <p className="text-xs text-[#626273]">No doses logged yet.</p>
+          ) : (
+            <div className="divide-y divide-[#EAE6F2]">
+              {logs.slice(0, 12).map((log) => (
+                <div key={log.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#292638] truncate">{log.medicineName}</p>
+                    <p className="text-[11px] text-[#626273]">
+                      {log.slot} · {log.dateKey}
+                    </p>
+                  </div>
+                  <span className="font-semibold capitalize text-[#7C4DAD] shrink-0">
+                    {log.adherenceStatus}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      </div>
+      )}
+
+      <p className="text-[11px] text-[#626273] px-0.5">
+        Tracker only. Follow your doctor&apos;s prescribed doses.
+      </p>
     </div>
   );
 }

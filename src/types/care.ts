@@ -99,6 +99,21 @@ export interface FamilyInvitation {
   updatedAt?: string;
 }
 
+export interface FamilyAccessRequest {
+  requestCode: string;
+  familyMemberUid: string;
+  familyMemberName: string;
+  familyMemberEmail: string;
+  relationship: string;
+  requestedAccessLevel: AccessLevel;
+  status: 'pending' | 'accepted' | 'cancelled';
+  expiresAt: string;
+  acceptedBySeniorUid?: string;
+  acceptedBySeniorName?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface FamilyConnection {
   connectionId: string;
   seniorId: string;

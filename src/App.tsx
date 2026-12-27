@@ -21,15 +21,20 @@ import {
   addPreventiveExam,
   addPrivateJournalEntry,
   addWellnessLog,
+  approveFamilyAccessRequest,
+  cancelFamilyAccessRequest,
   completeUserOnboarding,
   createAssistanceRequest,
+  createFamilyAccessRequest,
   createFamilyInvitation,
   deleteMedicalDocument,
   deletePrivateJournalEntry,
   getOrCreateUserAccount,
   getTodayDateKey,
+  loadFamilyAccessRequestsForUser,
   loadFamilyConnectionsForUser,
   loadSeniorDataset,
+  lookupFamilyAccessRequest,
   removeChronicCondition,
   removeMedicalExpense,
   removeMedication,
@@ -38,6 +43,7 @@ import {
   saveSeniorProfile,
   sendFamilyMessage,
   submitDailyCheckin,
+  subscribeFamilyConnectionsForUser,
   updateAppointmentStatus,
   updateExpenseReimbursement,
   updateFamilyConnection,
@@ -47,6 +53,7 @@ import {
 } from './lib/careStore';
 import { auth, signOutAccount } from './lib/firebase';
 import type {
+  FamilyAccessRequest,
   FamilyConnection,
   SeniorDataset,
   UserAccount,
@@ -95,11 +102,33 @@ async function dispatchMakeWebhook(
   }
 }
 
+function parsePortalFromPath(): {
+  view: 'landing' | 'auth' | 'demo';
+  portal: UserRole;
+  explicitPortal?: UserRole;
+} {
+  const path = window.location.pathname.toLowerCase();
+  if (path.startsWith('/family')) {
+    return { view: 'auth', portal: 'family', explicitPortal: 'family' };
+  }
+  if (path.startsWith('/senior') || path.startsWith('/user')) {
+    return { view: 'auth', portal: 'senior', explicitPortal: 'senior' };
+  }
+  if (path.startsWith('/demo')) {
+    return { view: 'demo', portal: 'senior' };
+  }
+  return { view: 'landing', portal: 'senior' };
+}
+
 function CareAppShell() {
   const { setEasyMode, setTextSize, setHighContrast } = useAccessibility();
 
-  const [view, setView] = useState<'landing' | 'auth' | 'demo'>('landing');
-  const [intentRole, setIntentRole] = useState<UserRole | undefined>(undefined);
+  const initialRoute = parsePortalFromPath();
+  const [view, setView] = useState<'landing' | 'auth' | 'demo'>(initialRoute.view);
+  const [intentRole, setIntentRole] = useState<UserRole>(initialRoute.portal);
+  const [requestedPortalPath, setRequestedPortalPath] = useState<UserRole | undefined>(
+    initialRoute.explicitPortal
+  );
   const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
 
   const [authReady, setAuthReady] = useState(!auth);
@@ -108,8 +137,30 @@ function CareAppShell() {
   const [loadingAccount, setLoadingAccount] = useState(false);
 
   const [linkedConnections, setLinkedConnections] = useState<FamilyConnection[]>([]);
+  const [familyRequests, setFamilyRequests] = useState<FamilyAccessRequest[]>([]);
   const [selectedConnId, setSelectedConnId] = useState<string | null>(null);
   const [dataset, setDataset] = useState<SeniorDataset>(EMPTY_DATASET);
+
+  const navigateUrl = useCallback((nextPath: string) => {
+    try {
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({}, '', nextPath);
+      }
+    } catch {
+      // Ignore history pushState restrictions in sandboxed iframes
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const parsed = parsePortalFromPath();
+      setView(parsed.view);
+      setIntentRole(parsed.portal);
+      setRequestedPortalPath(parsed.explicitPortal);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const selectedConnection =
     linkedConnections.find((c) => c.connectionId === selectedConnId) ||
@@ -122,10 +173,13 @@ function CareAppShell() {
         const ds = await loadSeniorDataset(acc.uid, undefined, true);
         setDataset(ds);
       } else {
-        const conns = (await loadFamilyConnectionsForUser(acc.uid, 'family')).filter(
-          (c) => c.status === 'active'
-        );
+        const [connsRaw, reqs] = await Promise.all([
+          loadFamilyConnectionsForUser(acc.uid, 'family'),
+          loadFamilyAccessRequestsForUser(acc.uid),
+        ]);
+        const conns = connsRaw.filter((c) => c.status === 'active');
         setLinkedConnections(conns);
+        setFamilyRequests(reqs);
         const chosen =
           activeConn && conns.some((c) => c.connectionId === activeConn.connectionId)
             ? conns.find((c) => c.connectionId === activeConn.connectionId)!
@@ -142,6 +196,28 @@ function CareAppShell() {
     []
   );
 
+  // Live real-time listener for Family Member Portal: unlocks Senior's health data immediately when Senior approves code
+  useEffect(() => {
+    if (!account || !account.onboardingCompleted || account.role !== 'family') return;
+    const unsub = subscribeFamilyConnectionsForUser(account.uid, 'family', async (allConns) => {
+      const activeConns = allConns.filter((c) => c.status === 'active');
+      setLinkedConnections(activeConns);
+      const reqs = await loadFamilyAccessRequestsForUser(account.uid).catch(() => []);
+      setFamilyRequests(reqs);
+
+      const chosen =
+        activeConns.find((c) => c.connectionId === selectedConnId) || activeConns[0] || null;
+      setSelectedConnId(chosen?.connectionId || null);
+      if (chosen) {
+        const ds = await loadSeniorDataset(chosen.seniorId, chosen.permissions, false);
+        setDataset(ds);
+      } else {
+        setDataset(EMPTY_DATASET);
+      }
+    });
+    return unsub;
+  }, [account, selectedConnId]);
+
   useEffect(() => {
     if (!auth) {
       setAuthReady(true);
@@ -153,6 +229,7 @@ function CareAppShell() {
         setAccount(null);
         setDataset(EMPTY_DATASET);
         setLinkedConnections([]);
+        setFamilyRequests([]);
         setAuthReady(true);
         return;
       }
@@ -251,8 +328,49 @@ function CareAppShell() {
     const activeSeniorId =
       account.role === 'senior' ? account.uid : selectedConnection?.seniorId || '';
 
+    const portalMismatch =
+      requestedPortalPath && requestedPortalPath !== account.role ? requestedPortalPath : null;
+
     return (
       <>
+        {portalMismatch && (
+          <div className="no-print bg-[#1F1B24] text-white px-4 py-2.5 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3">
+            <span>
+              You are currently signed in to the{' '}
+              <strong>
+                {account.role === 'senior' ? 'Senior Citizen (User) Portal' : 'Family Member Portal'}
+              </strong>{' '}
+              ({account.email}). To open the{' '}
+              {portalMismatch === 'senior' ? 'User Portal' : 'Family Portal'}, sign in with the other Google account.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = portalMismatch;
+                  setIntentRole(target);
+                  setRequestedPortalPath(target);
+                  setView('auth');
+                  navigateUrl(target === 'family' ? '/family' : '/senior');
+                  void signOutAccount();
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#00897B] text-white font-semibold text-xs"
+              >
+                Switch Account for {portalMismatch === 'senior' ? 'User Portal' : 'Family Portal'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRequestedPortalPath(undefined);
+                  navigateUrl(account.role === 'family' ? '/family' : '/senior');
+                }}
+                className="px-3 py-1.5 rounded-lg bg-white/15 text-white font-semibold text-xs"
+              >
+                Stay Here
+              </button>
+            </div>
+          </div>
+        )}
         <CareWorkspace
           role={account.role}
           isDemo={false}
@@ -263,7 +381,68 @@ function CareAppShell() {
           dataset={dataset}
           linkedConnections={linkedConnections}
           selectedConnection={selectedConnection}
+          familyRequests={familyRequests}
           onSelectConnection={handleSelectFamilyConnection}
+          onCreateFamilyRequest={
+            account.role === 'family'
+              ? async ({ relationship, requestedAccessLevel }) => {
+                  const created = await createFamilyAccessRequest({
+                    familyUid: account.uid,
+                    familyName: account.displayName,
+                    familyEmail: account.email,
+                    relationship,
+                    requestedAccessLevel,
+                  });
+                  setFamilyRequests((prev) => [created, ...prev]);
+                  return created;
+                }
+              : undefined
+          }
+          onCancelFamilyRequest={
+            account.role === 'family'
+              ? async (requestCode) => {
+                  await cancelFamilyAccessRequest(requestCode);
+                  setFamilyRequests((prev) =>
+                    prev.map((r) =>
+                      r.requestCode === requestCode ? { ...r, status: 'cancelled' } : r
+                    )
+                  );
+                }
+              : undefined
+          }
+          onRefreshConnections={
+            account.role === 'family'
+              ? async () => {
+                  await refreshLiveData(account, selectedConnection);
+                }
+              : undefined
+          }
+          onLookupFamilyRequest={
+            account.role === 'senior'
+              ? async (code) => lookupFamilyAccessRequest(code)
+              : undefined
+          }
+          onApproveFamilyRequest={
+            account.role === 'senior'
+              ? async ({ requestCode, accessLevel, permissions }) => {
+                  const conn = await approveFamilyAccessRequest({
+                    requestCode,
+                    seniorUid: account.uid,
+                    seniorName: dataset.profile?.fullName || account.displayName,
+                    accessLevel,
+                    permissions,
+                  });
+                  setDataset((prev) => ({
+                    ...prev,
+                    connections: [
+                      conn,
+                      ...prev.connections.filter((c) => c.connectionId !== conn.connectionId),
+                    ],
+                  }));
+                  return conn;
+                }
+              : undefined
+          }
           onAcceptInviteCode={async (code) => {
             const newConn = await acceptFamilyInvitation({
               invitationCode: code,
@@ -578,7 +757,9 @@ function CareAppShell() {
           getIdToken={getIdToken}
           onSignOut={() => {
             void signOutAccount();
+            setRequestedPortalPath(undefined);
             setView('landing');
+            navigateUrl('/');
           }}
         />
         <LegalModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
@@ -592,24 +773,49 @@ function CareAppShell() {
       {view === 'landing' && (
         <LandingPage
           onStartAuth={(roleHint) => {
-            setIntentRole(roleHint);
+            const nextRole = roleHint || 'senior';
+            setIntentRole(nextRole);
+            setRequestedPortalPath(nextRole);
             setView('auth');
+            navigateUrl(nextRole === 'family' ? '/family' : '/senior');
           }}
-          onOpenDemo={() => setView('demo')}
+          onOpenDemo={() => {
+            setView('demo');
+            navigateUrl('/demo');
+          }}
           onOpenLegal={setLegalDoc}
         />
       )}
       {view === 'auth' && (
         <AuthScreen
-          onBack={() => setView('landing')}
-          onOpenDemo={() => setView('demo')}
+          selectedPortal={intentRole}
+          onChangePortal={(nextRole) => {
+            setIntentRole(nextRole);
+            setRequestedPortalPath(nextRole);
+            navigateUrl(nextRole === 'family' ? '/family' : '/senior');
+          }}
+          onBack={() => {
+            setRequestedPortalPath(undefined);
+            setView('landing');
+            navigateUrl('/');
+          }}
+          onOpenDemo={() => {
+            setView('demo');
+            navigateUrl('/demo');
+          }}
           onOpenLegal={setLegalDoc}
         />
       )}
       {view === 'demo' && (
         <DemoWorkspace
-          onExitDemo={() => setView('landing')}
-          onStartAuth={() => setView('auth')}
+          onExitDemo={() => {
+            setView('landing');
+            navigateUrl('/');
+          }}
+          onStartAuth={() => {
+            setView('auth');
+            navigateUrl(intentRole === 'family' ? '/family' : '/senior');
+          }}
         />
       )}
       <LegalModal docType={legalDoc} onClose={() => setLegalDoc(null)} />

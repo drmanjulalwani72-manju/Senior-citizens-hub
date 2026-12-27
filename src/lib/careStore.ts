@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -24,6 +25,7 @@ import type {
   ChronicConditionRecord,
   DailyCheckin,
   EyeHealthRecord,
+  FamilyAccessRequest,
   FamilyConnection,
   FamilyInvitation,
   FamilyMessage,
@@ -141,6 +143,17 @@ export function generateInviteCode(): string {
     suffix += chars[Math.floor(Math.random() * chars.length)];
   }
   return `CARE-${suffix}`;
+}
+
+function generateFamilyRequestCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let partA = '';
+  let partB = '';
+  for (let i = 0; i < 4; i++) {
+    partA += chars[Math.floor(Math.random() * chars.length)];
+    partB += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `FAM-${partA}-${partB}`;
 }
 
 export async function getOrCreateUserAccount(params: {
@@ -381,6 +394,45 @@ export async function loadFamilyConnectionsForUser(
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+export function subscribeFamilyConnectionsForUser(
+  uid: string,
+  role: UserRole,
+  onChange: (connections: FamilyConnection[]) => void
+): () => void {
+  if (!db) return () => {};
+  const path = 'family_connections';
+  const field = role === 'senior' ? 'seniorId' : 'familyMemberUid';
+  const q = query(collection(db, path), where(field, '==', uid), limit(30));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          connectionId: d.id,
+          seniorId: data.seniorId,
+          seniorName: data.seniorName,
+          familyMemberUid: data.familyMemberUid,
+          familyMemberName: data.familyMemberName,
+          familyMemberEmail: data.familyMemberEmail,
+          relationship: data.relationship,
+          accessLevel: data.accessLevel,
+          permissions: data.permissions,
+          invitationId: data.invitationId,
+          status: data.status,
+          consentVersion: data.consentVersion,
+          createdAt: toIso(data.createdAt),
+          updatedAt: toIso(data.updatedAt),
+        } as FamilyConnection;
+      });
+      onChange(list);
+    },
+    (error) => {
+      console.warn('Family connections listener error:', error);
+    }
+  );
 }
 
 export async function loadSeniorDataset(
@@ -1133,6 +1185,240 @@ export async function updateFamilyConnection(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function createFamilyAccessRequest(params: {
+  familyUid: string;
+  familyName: string;
+  familyEmail: string;
+  relationship: string;
+  requestedAccessLevel: AccessLevel;
+}): Promise<FamilyAccessRequest> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const requestCode = generateFamilyRequestCode();
+  const path = `family_access_requests/${requestCode}`;
+  const expiresDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const payload = {
+    requestCode,
+    familyMemberUid: params.familyUid,
+    familyMemberName: cleanStr(params.familyName, 120) || 'Family Member',
+    familyMemberEmail: params.familyEmail.trim().toLowerCase().slice(0, 200),
+    relationship: cleanStr(params.relationship, 50) || 'Family Member',
+    requestedAccessLevel: params.requestedAccessLevel,
+    status: 'pending' as const,
+    expiresAt: Timestamp.fromDate(expiresDate),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'family_access_requests', requestCode), payload);
+    return {
+      ...payload,
+      expiresAt: expiresDate.toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function loadFamilyAccessRequestsForUser(
+  familyUid: string
+): Promise<FamilyAccessRequest[]> {
+  if (!db) return [];
+  const path = 'family_access_requests';
+  try {
+    const q = query(
+      collection(db, path),
+      where('familyMemberUid', '==', familyUid),
+      limit(20)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          requestCode: d.id,
+          familyMemberUid: data.familyMemberUid,
+          familyMemberName: data.familyMemberName,
+          familyMemberEmail: data.familyMemberEmail,
+          relationship: data.relationship,
+          requestedAccessLevel: data.requestedAccessLevel as AccessLevel,
+          status: data.status as FamilyAccessRequest['status'],
+          expiresAt: toIso(data.expiresAt) || '',
+          acceptedBySeniorUid: data.acceptedBySeniorUid,
+          acceptedBySeniorName: data.acceptedBySeniorName,
+          createdAt: toIso(data.createdAt),
+          updatedAt: toIso(data.updatedAt),
+        };
+      })
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function cancelFamilyAccessRequest(requestCode: string) {
+  if (!db) return;
+  const path = `family_access_requests/${requestCode}`;
+  try {
+    await updateDoc(doc(db, 'family_access_requests', requestCode), {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function lookupFamilyAccessRequest(
+  rawCode: string
+): Promise<FamilyAccessRequest> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const code = rawCode.trim().toUpperCase().replace(/\s+/g, '');
+  if (code.length < 8 || !/^[A-Z0-9-]+$/.test(code)) {
+    throw new Error('Please enter a valid family code (for example, FAM-7K9P-2M4Q).');
+  }
+  const path = `family_access_requests/${code}`;
+  try {
+    const snap = await getDoc(doc(db, 'family_access_requests', code));
+    if (!snap.exists()) {
+      throw new Error('Code not found or already used. Please check the code with your family member.');
+    }
+    const data = snap.data();
+    if (data.status !== 'pending') {
+      throw new Error(`This code has already been ${data.status}.`);
+    }
+    const expDate = data.expiresAt instanceof Timestamp ? data.expiresAt.toDate() : new Date(0);
+    if (expDate.getTime() <= Date.now()) {
+      throw new Error('This code has expired. Please ask your family member for a fresh code.');
+    }
+    return {
+      requestCode: snap.id,
+      familyMemberUid: data.familyMemberUid,
+      familyMemberName: data.familyMemberName,
+      familyMemberEmail: data.familyMemberEmail,
+      relationship: data.relationship,
+      requestedAccessLevel: data.requestedAccessLevel as AccessLevel,
+      status: data.status,
+      expiresAt: expDate.toISOString(),
+      createdAt: toIso(data.createdAt),
+      updatedAt: toIso(data.updatedAt),
+    };
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('Code not found') ||
+        error.message.includes('already been') ||
+        error.message.includes('expired') ||
+        error.message.includes('valid family code'))
+    ) {
+      throw error;
+    }
+    throw new Error(
+      'Code not found, expired, or already used. Please ask your family member to generate a fresh code.'
+    );
+  }
+}
+
+export async function approveFamilyAccessRequest(params: {
+  requestCode: string;
+  seniorUid: string;
+  seniorName: string;
+  accessLevel: AccessLevel;
+  permissions: FamilyPermissions;
+}): Promise<FamilyConnection> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const code = params.requestCode.trim().toUpperCase().replace(/\s+/g, '');
+  const reqPath = `family_access_requests/${code}`;
+  try {
+    const reqRef = doc(db, 'family_access_requests', code);
+    const reqSnap = await getDoc(reqRef);
+    if (!reqSnap.exists()) {
+      throw new Error('Family code not found. Please verify the code.');
+    }
+    const req = reqSnap.data();
+    if (req.status !== 'pending') {
+      throw new Error(`This code is already ${req.status}.`);
+    }
+    if (req.familyMemberUid === params.seniorUid) {
+      throw new Error('You cannot approve your own code. Please sign in with a separate family Google account.');
+    }
+    const expDate = req.expiresAt instanceof Timestamp ? req.expiresAt.toDate() : new Date(0);
+    if (expDate.getTime() <= Date.now()) {
+      throw new Error('This family code has expired. Please ask your family member for a new code.');
+    }
+
+    const connectionId = `${params.seniorUid}_${req.familyMemberUid}`;
+    const connRef = doc(db, 'family_connections', connectionId);
+    const existingConn = await getDoc(connRef);
+    const batch = writeBatch(db);
+    const cleanSeniorName = cleanStr(params.seniorName, 120) || 'Senior Citizen';
+
+    if (existingConn.exists()) {
+      batch.update(connRef, {
+        permissions: params.permissions,
+        accessLevel: params.accessLevel,
+        status: 'active',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(connRef, {
+        connectionId,
+        seniorId: params.seniorUid,
+        seniorName: cleanSeniorName,
+        familyMemberUid: req.familyMemberUid,
+        familyMemberName: req.familyMemberName,
+        familyMemberEmail: req.familyMemberEmail,
+        relationship: req.relationship,
+        accessLevel: params.accessLevel,
+        permissions: params.permissions,
+        invitationId: code,
+        status: 'active',
+        consentVersion: '1.0',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.update(reqRef, {
+      status: 'accepted',
+      acceptedBySeniorUid: params.seniorUid,
+      acceptedBySeniorName: cleanSeniorName,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+
+    return {
+      connectionId,
+      seniorId: params.seniorUid,
+      seniorName: cleanSeniorName,
+      familyMemberUid: req.familyMemberUid,
+      familyMemberName: req.familyMemberName,
+      familyMemberEmail: req.familyMemberEmail,
+      relationship: req.relationship,
+      accessLevel: params.accessLevel,
+      permissions: params.permissions,
+      invitationId: code,
+      status: 'active',
+      consentVersion: '1.0',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('Family code') ||
+        error.message.includes('already') ||
+        error.message.includes('expired') ||
+        error.message.includes('own code'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, reqPath);
   }
 }
 

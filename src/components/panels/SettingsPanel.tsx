@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, CreditCard, Download, LogOut, Trash2 } from 'lucide-react';
+import { CheckCircle2, CreditCard, Download, Globe, LogOut, Smartphone, Trash2 } from 'lucide-react';
 import { useAccessibility } from '../../context/AccessibilityContext';
 import type {
   LivingArrangement,
@@ -10,6 +10,7 @@ import type {
   UserRole,
 } from '../../types/care';
 import { DateOfBirthInput } from '../DateOfBirthInput';
+import { PWAInstallButton } from '../PWAInstallButton';
 
 interface SettingsPanelProps {
   role: UserRole;
@@ -176,20 +177,38 @@ export function SettingsPanel({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1F1B24]">Settings</h1>
-        <p className="text-[#5B5366] text-base">
-          Adjust comfort settings, update emergency numbers, or manage your account.
+        <h1 className="font-display text-[26px] sm:text-3xl font-extrabold text-[#252238]">Settings</h1>
+        <p className="text-[#5B5366] text-sm sm:text-base">
+          Install as a mobile app, adjust text size, or update emergency contacts.
         </p>
       </div>
 
+      {/* Install Mobile App (PWA) */}
+      <div className="app-card p-5 space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-[#EDE0F7] text-[#6A1B9A] flex items-center justify-center shrink-0">
+            <Smartphone className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-extrabold text-[#252238]">
+              Install Mobile App (PWA)
+            </h2>
+            <p className="text-xs sm:text-sm text-[#5B5366]">
+              Add Senior Citizen Care 360° to your Android or iPhone home screen for full-screen one-tap access.
+            </p>
+          </div>
+        </div>
+        <PWAInstallButton variant="card" />
+      </div>
+
       {/* Accessibility Preferences */}
-      <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6 space-y-5">
-        <h2 className="font-display text-xl font-bold text-[#1F1B24]">Display &amp; Comfort</h2>
+      <div className="app-card p-5 space-y-5">
+        <h2 className="font-display text-xl font-extrabold text-[#252238]">Display &amp; Comfort</h2>
 
         {role === 'senior' && (
-          <div className="flex flex-wrap items-center justify-between gap-4 py-2 border-b border-[#E5DFEC]">
+          <div className="flex flex-wrap items-center justify-between gap-4 py-2 border-b border-[#E7E0EF]">
             <div>
-              <p className="font-semibold text-[#1F1B24]">Easy Mode</p>
+              <p className="font-bold text-[#252238]">Senior Easy Mode</p>
               <p className="text-sm text-[#5B5366]">
                 Shows 6 extra-large buttons on Home for effortless daily taps.
               </p>
@@ -197,10 +216,10 @@ export function SettingsPanel({
             <button
               type="button"
               onClick={toggleEasy}
-              className={`min-h-[46px] px-5 rounded-xl font-semibold text-sm border ${
+              className={`min-h-[46px] px-5 rounded-2xl font-bold text-sm border ${
                 easyMode
                   ? 'bg-[#6A1B9A] text-white border-[#6A1B9A]'
-                  : 'bg-[#FAF9F6] text-[#1F1B24] border-[#E5DFEC]'
+                  : 'bg-[#FAF9F6] text-[#252238] border-[#E7E0EF]'
               }`}
             >
               {easyMode ? 'Easy Mode: ON' : 'Easy Mode: OFF'}
@@ -208,15 +227,15 @@ export function SettingsPanel({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-4 py-2 border-b border-[#E5DFEC]">
+        <div className="flex flex-wrap items-center justify-between gap-4 py-2 border-b border-[#E7E0EF]">
           <div>
-            <p className="font-semibold text-[#1F1B24]">Text Size</p>
-            <p className="text-sm text-[#5B5366]">Make words larger for comfortable reading.</p>
+            <p className="font-bold text-[#252238]">Text Size</p>
+            <p className="text-sm text-[#5B5366]">Choose Standard, Large, or Extra Large text.</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {(
               [
-                { key: 'normal', label: 'Normal' },
+                { key: 'normal', label: 'Standard' },
                 { key: 'large', label: 'Large' },
                 { key: 'xlarge', label: 'Extra Large' },
               ] as const
@@ -225,10 +244,10 @@ export function SettingsPanel({
                 key={opt.key}
                 type="button"
                 onClick={() => changeTextSize(opt.key)}
-                className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold border ${
+                className={`min-h-[44px] px-4 rounded-2xl text-sm font-bold border ${
                   textSize === opt.key
                     ? 'bg-[#6A1B9A] text-white border-[#6A1B9A]'
-                    : 'bg-[#FAF9F6] text-[#1F1B24] border-[#E5DFEC]'
+                    : 'bg-[#FAF9F6] text-[#252238] border-[#E7E0EF]'
                 }`}
               >
                 {opt.label}
@@ -237,22 +256,37 @@ export function SettingsPanel({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-4 py-2 border-b border-[#E7E0EF]">
           <div>
-            <p className="font-semibold text-[#1F1B24]">High Contrast Mode</p>
+            <p className="font-bold text-[#252238]">High Contrast Mode</p>
             <p className="text-sm text-[#5B5366]">Darker text and stronger borders for clarity.</p>
           </div>
           <button
             type="button"
             onClick={toggleContrast}
-            className={`min-h-[46px] px-5 rounded-xl font-semibold text-sm border ${
+            className={`min-h-[46px] px-5 rounded-2xl font-bold text-sm border ${
               highContrast
-                ? 'bg-[#1F1B24] text-white border-[#1F1B24]'
-                : 'bg-[#FAF9F6] text-[#1F1B24] border-[#E5DFEC]'
+                ? 'bg-[#252238] text-white border-[#252238]'
+                : 'bg-[#FAF9F6] text-[#252238] border-[#E7E0EF]'
             }`}
           >
             {highContrast ? 'High Contrast: ON' : 'High Contrast: OFF'}
           </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 py-1">
+          <div className="flex items-start gap-2.5">
+            <Globe className="w-5 h-5 text-[#6A1B9A] shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-[#252238]">Language</p>
+              <p className="text-xs sm:text-sm text-[#5B5366]">
+                English interface active. Hindi &amp; Marathi Devanagari scripts are supported in your notes and messages.
+              </p>
+            </div>
+          </div>
+          <span className="px-3.5 py-2 rounded-xl bg-[#EDE0F7] text-[#4A148C] text-xs font-bold">
+            English (India)
+          </span>
         </div>
       </div>
 

@@ -183,6 +183,33 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidFamilyAccessRequest(data, requestCode) {
+      return data.keys().hasAll([
+          'requestCode', 'familyMemberUid', 'familyMemberName', 'familyMemberEmail',
+          'relationship', 'requestedAccessLevel', 'status', 'expiresAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'requestCode', 'familyMemberUid', 'familyMemberName', 'familyMemberEmail',
+          'relationship', 'requestedAccessLevel', 'status', 'expiresAt',
+          'acceptedBySeniorUid', 'acceptedBySeniorName', 'createdAt', 'updatedAt'
+        ])
+        && data.requestCode == requestCode
+        && requestCode.size() >= 8 && requestCode.size() <= 32
+        && requestCode.matches('^[A-Z0-9\\-]+$')
+        && isValidId(data.familyMemberUid)
+        && data.familyMemberName is string && data.familyMemberName.size() >= 1 && data.familyMemberName.size() <= 120
+        && data.familyMemberEmail is string && data.familyMemberEmail.size() >= 3 && data.familyMemberEmail.size() <= 200
+        && data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 50
+        && data.requestedAccessLevel in ['view', 'edit']
+        && data.status in ['pending', 'accepted', 'cancelled']
+        && data.expiresAt is timestamp
+        && isValidOptionalString(data, 'acceptedBySeniorUid', 128)
+        && isValidOptionalString(data, 'acceptedBySeniorName', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidFamilyConnection(data, connectionId) {
       return data.keys().hasAll([
           'connectionId', 'seniorId', 'seniorName', 'familyMemberUid', 'familyMemberName',
@@ -604,6 +631,65 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
+    // Collection: /family_access_requests/{requestCode}
+    // -------------------------------------------------------------------------
+    match /family_access_requests/{requestCode} {
+      allow get: if isSignedIn()
+        && isValidId(requestCode)
+        && (
+          existing().familyMemberUid == request.auth.uid
+          || (
+            isEmailVerified()
+            && existing().status == 'pending'
+            && request.time < existing().expiresAt
+            && exists(/databases/$(database)/documents/senior_profiles/$(request.auth.uid))
+          )
+        );
+
+      allow list: if isSignedIn()
+        && existing().familyMemberUid == request.auth.uid;
+
+      allow create: if isEmailVerified()
+        && isValidId(requestCode)
+        && isValidFamilyAccessRequest(incoming(), requestCode)
+        && incoming().familyMemberUid == request.auth.uid
+        && incoming().familyMemberEmail == request.auth.token.email.lower()
+        && incoming().status == 'pending'
+        && !('acceptedBySeniorUid' in incoming())
+        && !('acceptedBySeniorName' in incoming())
+        && incoming().expiresAt > request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(requestCode)
+        && isValidFamilyAccessRequest(incoming(), requestCode)
+        && existing().status == 'pending'
+        && incoming().familyMemberUid == existing().familyMemberUid
+        && incoming().familyMemberEmail == existing().familyMemberEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().familyMemberUid == request.auth.uid
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            existing().familyMemberUid != request.auth.uid
+            && request.time < existing().expiresAt
+            && exists(/databases/$(database)/documents/senior_profiles/$(request.auth.uid))
+            && incoming().status == 'accepted'
+            && incoming().acceptedBySeniorUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'acceptedBySeniorUid', 'acceptedBySeniorName', 'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/family_connections/$(request.auth.uid + '_' + existing().familyMemberUid))
+          )
+        );
+    }
+
+    // -------------------------------------------------------------------------
     // Collection: /family_connections/{connectionId}
     // -------------------------------------------------------------------------
     match /family_connections/{connectionId} {
@@ -617,19 +703,33 @@ service cloud.firestore {
       allow create: if isEmailVerified()
         && isValidConnectionId(connectionId)
         && isValidFamilyConnection(incoming(), connectionId)
-        && incoming().familyMemberUid == request.auth.uid
-        && incoming().familyMemberEmail == request.auth.token.email.lower()
         && incoming().status == 'active'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/family_invitations/$(incoming().invitationId))
-        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.status == 'pending'
-        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.seniorId == incoming().seniorId
-        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.invitedEmail == request.auth.token.email.lower()
-        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.relationship == incoming().relationship
-        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.accessLevel == incoming().accessLevel
-        && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.permissions == incoming().permissions
-        && request.time < get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.expiresAt;
+        && (
+          (
+            incoming().familyMemberUid == request.auth.uid
+            && incoming().familyMemberEmail == request.auth.token.email.lower()
+            && exists(/databases/$(database)/documents/family_invitations/$(incoming().invitationId))
+            && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.status == 'pending'
+            && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.seniorId == incoming().seniorId
+            && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.invitedEmail == request.auth.token.email.lower()
+            && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.relationship == incoming().relationship
+            && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.accessLevel == incoming().accessLevel
+            && get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.permissions == incoming().permissions
+            && request.time < get(/databases/$(database)/documents/family_invitations/$(incoming().invitationId)).data.expiresAt
+          )
+          || (
+            incoming().seniorId == request.auth.uid
+            && incoming().familyMemberUid != request.auth.uid
+            && exists(/databases/$(database)/documents/senior_profiles/$(request.auth.uid))
+            && exists(/databases/$(database)/documents/family_access_requests/$(incoming().invitationId))
+            && get(/databases/$(database)/documents/family_access_requests/$(incoming().invitationId)).data.status == 'pending'
+            && get(/databases/$(database)/documents/family_access_requests/$(incoming().invitationId)).data.familyMemberUid == incoming().familyMemberUid
+            && get(/databases/$(database)/documents/family_access_requests/$(incoming().invitationId)).data.familyMemberEmail == incoming().familyMemberEmail
+            && request.time < get(/databases/$(database)/documents/family_access_requests/$(incoming().invitationId)).data.expiresAt
+          )
+        );
 
       allow update: if isEmailVerified()
         && isValidConnectionId(connectionId)

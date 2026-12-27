@@ -1,232 +1,294 @@
 import { useState } from 'react';
-import { BookOpen, CheckCircle2, Search, Volume2 } from 'lucide-react';
-import { useAccessibility } from '../../context/AccessibilityContext';
+import {
+  Apple,
+  ArrowLeft,
+  BookOpen,
+  Brain,
+  Eye,
+  Flower2,
+  Footprints,
+  Heart,
+  Moon,
+  Music,
+  ShieldCheck,
+  Smile,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 
-interface CareGuide {
+interface TopicGuide {
   id: string;
-  category: string;
   title: string;
-  author: string;
-  reviewedDate: string;
-  status: 'Approved';
+  subtitle: string;
+  icon: typeof Heart;
+  tone: string;
   points: string[];
 }
 
-const CARE_GUIDES: CareGuide[] = [
+const WELLNESS_TOPICS: TopicGuide[] = [
   {
-    id: 'eye-drops',
-    category: 'Eye Health',
-    title: 'Safe Eye-Drop Routine for Seniors',
-    author: 'Dr. Manju T. Lalwani (Senior Eye Specialist & Surgeon)',
-    reviewedDate: 'December 2026',
-    status: 'Approved',
+    id: 'ageing',
+    title: 'Healthy Ageing',
+    subtitle: 'Daily rhythm & vitality',
+    icon: Sparkles,
+    tone: 'bg-[#EDE0F7] text-[#6A1B9A]',
     points: [
-      'Wash hands cleanly with soap before touching your eye-drop bottle.',
-      'Tilt your head back gently, pull down the lower lid, and instill one drop without touching the tip to your eye.',
-      'Wait at least 5 minutes between two different eye drops.',
-      'Seek urgent eye care right away for sudden vision loss, flashes, severe eye pain, or injury.',
+      'Keep a consistent morning and meal routine to steady energy throughout the day.',
+      'Attend scheduled preventive check-ups for blood pressure, sugar, vision, and hearing.',
+      'Stay socially connected with family, neighbours, or community groups every week.',
     ],
   },
   {
-    id: 'cataract-glaucoma',
-    category: 'Eye Health',
-    title: 'Understanding Cataract, Glaucoma & Diabetic Eye Care',
-    author: 'Dr. Manju T. Lalwani (Senior Eye Specialist & Surgeon)',
-    reviewedDate: 'December 2026',
-    status: 'Approved',
+    id: 'eye',
+    title: 'Eye Health',
+    subtitle: 'Clear & safe vision',
+    icon: Eye,
+    tone: 'bg-[#E3F2FD] text-[#1565C0]',
     points: [
-      'Glaucoma often has no early symptoms—regular eye pressure checks protect side vision.',
-      'Cloudy vision or glare from headlights at night can be signs of cataract; discuss with your eye specialist.',
-      'If you have diabetes, yearly dilated eye exams help detect retinal changes early.',
-      'Keep spectacle lenses clean and store your current prescription in My Medical File.',
+      'Schedule an annual dilated eye exam to check for cataract, glaucoma, and retina changes.',
+      'Use bright, glare-free lighting for reading and keep spectacle lenses clean.',
+      'Seek prompt eye care for sudden blurred vision, eye pain, halos, or flashes of light.',
     ],
   },
   {
-    id: 'bp-basics',
-    category: 'Blood Pressure',
-    title: 'Measuring Blood Pressure Accurately at Home',
-    author: 'Senior Citizen Care 360° Editorial Review',
-    reviewedDate: 'December 2026',
-    status: 'Approved',
+    id: 'nutrition',
+    title: 'Nutrition',
+    subtitle: 'Balanced senior meals',
+    icon: Apple,
+    tone: 'bg-[#E8F5E9] text-[#00897B]',
     points: [
-      'Sit quietly for 5 minutes with back supported and feet flat on the floor.',
-      'Rest your arm on a table at heart level before pressing start.',
-      'Avoid tea, coffee, or brisk walking for 30 minutes before checking.',
-      'Share your weekly readings with your doctor—never change blood pressure doses on your own.',
+      'Include soft proteins (dal, curd, paneer, eggs, or fish), colourful vegetables, and whole grains.',
+      'Sip water steadily through the day unless your doctor has advised a specific fluid limit.',
+      'Smaller, warm, freshly cooked meals are often gentler on digestion in the evening.',
     ],
   },
   {
-    id: 'medicine-safety',
-    category: 'Medication Safety',
-    title: 'Simple Rules for Safe Daily Medicines',
-    author: 'Senior Citizen Care 360° Editorial Review',
-    reviewedDate: 'December 2026',
-    status: 'Approved',
+    id: 'walking',
+    title: 'Walking',
+    subtitle: 'Gentle daily steps',
+    icon: Footprints,
+    tone: 'bg-[#FFF8E1] text-[#9E7C14]',
     points: [
-      'Use a weekly pill organizer sorted by Morning, Afternoon, Evening, and Bedtime.',
-      'Never double the next dose if you forget a tablet—ask your doctor what to do.',
-      'Keep an updated medicine list inside your Emergency Health Card.',
-      'Set refill reminders 7 days before tablets or eye drops run out.',
+      'Even 15–20 minutes of comfortable walking supports circulation, balance, and mood.',
+      'Wear supportive, non-slip footwear and choose well-lit, even pathways.',
+      'Pause and rest right away if you notice dizziness, chest discomfort, or breathlessness.',
     ],
   },
   {
-    id: 'fall-prevention',
-    category: 'Fall Prevention',
-    title: 'Making Your Home Safer Against Falls',
-    author: 'Senior Citizen Care 360° Editorial Review',
-    reviewedDate: 'December 2026',
-    status: 'Approved',
+    id: 'yoga',
+    title: 'Gentle Yoga',
+    subtitle: 'Breathing & mobility',
+    icon: Heart,
+    tone: 'bg-[#FCE4EC] text-[#AD1457]',
     points: [
-      'Use warm night-lights along the path between bed and bathroom.',
-      'Install non-slip mats and grab bars in bathrooms and remove loose floor rugs.',
-      'Wear well-fitting, non-slip footwear indoors rather than loose slippers.',
-      'Stand up slowly from bed or chairs to avoid brief dizziness.',
+      'Simple seated stretches and slow deep breathing (pranayama) ease joint stiffness.',
+      'Avoid straining, holding your breath, or standing postures without support nearby.',
+      'Ask your doctor or physiotherapist before starting any new exercise routine.',
     ],
   },
   {
-    id: 'diabetes-care',
-    category: 'Diabetes Awareness',
-    title: 'Everyday Habits for Steady Blood Sugar',
-    author: 'Senior Citizen Care 360° Editorial Review',
-    reviewedDate: 'December 2026',
-    status: 'Approved',
+    id: 'sleep',
+    title: 'Restful Sleep',
+    subtitle: 'Calm nights',
+    icon: Moon,
+    tone: 'bg-[#EDE0F7] text-[#4A148C]',
     points: [
-      'Eat balanced meals on a steady schedule and avoid skipping meals after diabetes medicines.',
-      'Check your feet daily for blisters, redness, or cuts, and keep them dry and moisturized.',
-      'Track fasting and post-meal readings alongside your HbA1c lab dates.',
-      'Always discuss target blood sugar ranges directly with your treating physician.',
+      'Keep afternoon naps short (20–30 minutes) so nighttime sleep stays deep.',
+      'Avoid strong tea or coffee late in the afternoon and dim bright phone screens before bed.',
+      'Keep a nightlight switched on along the path to the bathroom for safety.',
     ],
   },
   {
-    id: 'digital-fraud',
-    category: 'Digital & Financial Safety',
-    title: 'Protecting Yourself From Phone & OTP Scams',
-    author: 'Senior Citizen Care 360° Safety Desk',
-    reviewedDate: 'December 2026',
-    status: 'Approved',
+    id: 'mental',
+    title: 'Mental Wellbeing',
+    subtitle: 'Peace of mind',
+    icon: Smile,
+    tone: 'bg-[#E8F5E9] text-[#0B4F46]',
     points: [
-      'Never share bank OTPs, UPI PINs, or Aadhaar copies with unknown callers—no real bank asks for them.',
-      'Hang up immediately on callers claiming urgent "digital arrest" or blocked KYC and call a trusted family member.',
-      'Do not install screen-sharing apps requested by strangers over the phone.',
-      'For cyber fraud in India, report immediately at 1930 or cybercrime.gov.in.',
+      'Share how you feel openly with loved ones—talking lightens worry and loneliness.',
+      'Gentle gratitude notes or prayers in the morning help set a calm tone.',
+      'If sadness or anxiety lingers for weeks, talk with your family doctor without hesitation.',
     ],
   },
   {
-    id: 'sleep-nutrition',
-    category: 'Nutrition & Sleep',
-    title: 'Gentle Sleep & Hydration Habits',
-    author: 'Senior Citizen Care 360° Editorial Review',
-    reviewedDate: 'December 2026',
-    status: 'Approved',
+    id: 'memory',
+    title: 'Memory Activities',
+    subtitle: 'Playful mind care',
+    icon: Brain,
+    tone: 'bg-[#E3F2FD] text-[#1565C0]',
     points: [
-      'Keep bedtimes consistent and avoid heavy meals or caffeine late in the evening.',
-      'Include protein (dal, curd, paneer, eggs) and fiber in daily meals as advised by your doctor.',
-      'Sip water through the day—unless your doctor has set a fluid limit for heart or kidney health.',
-      'Enjoy a calm morning walk or gentle stretching in fresh daylight.',
+      'Enjoy word puzzles, crosswords, storytelling, or learning a new recipe or song.',
+      'Use written checklists and the Medicines screen so daily details feel effortless.',
+      'Regular sleep and brisk gentle walks are two of the best friends of a sharp mind.',
+    ],
+  },
+  {
+    id: 'music',
+    title: 'Music & Calm',
+    subtitle: 'Uplifting melodies',
+    icon: Music,
+    tone: 'bg-[#FCE4EC] text-[#AD1457]',
+    points: [
+      'Listening to favourite classical ragas, bhajans, or old film songs lifts mood and relaxes breathing.',
+      'Singing or humming along exercises the lungs and brings warmth to quiet afternoons.',
+    ],
+  },
+  {
+    id: 'gardening',
+    title: 'Gardening',
+    subtitle: 'Nature & sunlight',
+    icon: Flower2,
+    tone: 'bg-[#E8F5E9] text-[#00897B]',
+    points: [
+      'Tending balcony pots or herbs brings gentle morning sunlight and purposeful joy.',
+      'Use a sturdy stool and long-handled tools to protect your back and knees.',
+    ],
+  },
+  {
+    id: 'reading',
+    title: 'Reading',
+    subtitle: 'Stories & curiosity',
+    icon: BookOpen,
+    tone: 'bg-[#EDE0F7] text-[#6A1B9A]',
+    points: [
+      'Read large-print books, newspapers, or audiobooks with warm overhead light.',
+      'Follow the 20-20-20 rule: every 20 minutes, rest your eyes by looking across the room.',
+    ],
+  },
+  {
+    id: 'falls',
+    title: 'Fall Prevention',
+    subtitle: 'Safe home habits',
+    icon: ShieldCheck,
+    tone: 'bg-[#FFF8E1] text-[#9E7C14]',
+    points: [
+      'Keep hallways free of loose rugs, cords, and clutter, and install grab bars in bathrooms.',
+      'Stand up slowly from bed or chairs to avoid light-headedness.',
+      'Keep your phone within reach and wear well-fitting shoes or non-slip house slippers.',
     ],
   },
 ];
 
-const CATEGORIES = ['All', ...Array.from(new Set(CARE_GUIDES.map((g) => g.category)))];
-
 export function LibraryPanel() {
-  const { speakText } = useAccessibility();
-  const [search, setSearch] = useState('');
-  const [cat, setCat] = useState('All');
+  const [selected, setSelected] = useState<TopicGuide | null>(null);
+  const [speaking, setSpeaking] = useState(false);
 
-  const filtered = CARE_GUIDES.filter((g) => {
-    const matchCat = cat === 'All' || g.category === cat;
-    const q = search.trim().toLowerCase();
-    const matchQ =
-      !q ||
-      g.title.toLowerCase().includes(q) ||
-      g.category.toLowerCase().includes(q) ||
-      g.points.some((p) => p.toLowerCase().includes(q));
-    return matchCat && matchQ;
-  });
+  const toggleSpeak = (topic: TopicGuide) => {
+    if (!('speechSynthesis' in window)) return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(
+      `${topic.title}. ${topic.points.join(' ')}`
+    );
+    utter.lang = 'en-IN';
+    utter.rate = 0.92;
+    utter.onend = () => setSpeaking(false);
+    utter.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    window.speechSynthesis.speak(utter);
+  };
+
+  if (selected) {
+    const Icon = selected.icon;
+    return (
+      <div className="space-y-5">
+        <button
+          type="button"
+          onClick={() => {
+            window.speechSynthesis?.cancel();
+            setSpeaking(false);
+            setSelected(null);
+          }}
+          className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl bg-white border border-[#E7E0EF] text-sm font-bold text-[#4A148C]"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          All Health Guides
+        </button>
+
+        <article className="app-card p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${selected.tone}`}>
+                <Icon className="w-7 h-7" />
+              </div>
+              <div>
+                <h1 className="font-display text-2xl font-extrabold text-[#252238]">
+                  {selected.title}
+                </h1>
+                <p className="text-sm text-[#5B5366]">{selected.subtitle}</p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => toggleSpeak(selected)}
+              className="min-h-[46px] px-4 rounded-2xl bg-[#EDE0F7] text-[#4A148C] font-bold text-sm inline-flex items-center gap-2"
+            >
+              {speaking ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              {speaking ? 'Stop Reading' : 'Read Aloud'}
+            </button>
+          </div>
+
+          <ul className="space-y-3">
+            {selected.points.map((pt, idx) => (
+              <li
+                key={idx}
+                className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#E7E0EF] text-base text-[#252238] leading-relaxed flex items-start gap-3"
+              >
+                <span className="w-7 h-7 rounded-full bg-[#6A1B9A] text-white font-mono-num text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  {idx + 1}
+                </span>
+                <span>{pt}</span>
+              </li>
+            ))}
+          </ul>
+
+          <p className="text-xs text-[#5B5366]">
+            General wellness information only. Always follow your personal doctor&apos;s guidance for medical conditions.
+          </p>
+        </article>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1F1B24]">
-          Health &amp; Safety Guides
+        <h1 className="font-display text-[26px] sm:text-3xl font-extrabold text-[#252238]">
+          Wellness &amp; Health Guides
         </h1>
-        <p className="text-[#5B5366] text-base">
-          Short, reviewed English guides with one-tap Read Aloud—easy to read in under a minute.
+        <p className="text-sm sm:text-base text-[#5B5366]">
+          Tap any topic below for short, clear tips with Read-Aloud voice support.
         </p>
       </div>
 
-      {/* Search & Filter */}
-      <div className="bg-white border border-[#E5DFEC] rounded-2xl p-4 space-y-3">
-        <div className="relative">
-          <Search className="w-4 h-4 text-[#5B5366] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search guides (e.g. eye drops, blood pressure, scams)..."
-            className="w-full min-h-[46px] pl-10 pr-4 rounded-xl border border-[#E5DFEC] text-sm"
-          />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((c) => (
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+        {WELLNESS_TOPICS.map((topic) => {
+          const Icon = topic.icon;
+          return (
             <button
-              key={c}
+              key={topic.id}
               type="button"
-              onClick={() => setCat(c)}
-              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold border ${
-                cat === c
-                  ? 'bg-[#6A1B9A] text-white border-[#6A1B9A]'
-                  : 'bg-[#FAF9F6] text-[#1F1B24] border-[#E5DFEC]'
-              }`}
+              onClick={() => setSelected(topic)}
+              className="app-card p-4 text-left flex flex-col justify-between gap-4 hover:border-[#6A1B9A]/45 transition-all active:scale-[0.98]"
             >
-              {c}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Guide Cards */}
-      <div className="grid md:grid-cols-2 gap-5">
-        {filtered.map((guide) => (
-          <article
-            key={guide.id}
-            className="bg-white border border-[#E5DFEC] rounded-2xl p-6 flex flex-col justify-between gap-4"
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-xs font-semibold text-[#00897B]">{guide.category}</span>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#6A1B9A]">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {guide.status}
-                </span>
+              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${topic.tone}`}>
+                <Icon className="w-6 h-6" />
               </div>
-              <h2 className="font-display text-xl font-bold text-[#1F1B24] mb-3">{guide.title}</h2>
-              <ul className="space-y-2 text-sm text-[#1F1B24]">
-                {guide.points.map((pt) => (
-                  <li key={pt} className="flex items-start gap-2">
-                    <BookOpen className="w-4 h-4 text-[#6A1B9A] shrink-0 mt-0.5" />
-                    <span>{pt}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="pt-3 border-t border-[#E5DFEC] flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-[#5B5366]">
-                {guide.author} · Reviewed {guide.reviewedDate}
-              </p>
-              <button
-                type="button"
-                onClick={() => speakText(`${guide.title}. ${guide.points.join(' ')}`)}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg bg-[#EDE0F7] text-[#6A1B9A] text-xs font-semibold"
-              >
-                <Volume2 className="w-4 h-4" />
-                Read Aloud
-              </button>
-            </div>
-          </article>
-        ))}
+              <div>
+                <p className="font-display font-extrabold text-base text-[#252238] leading-snug">
+                  {topic.title}
+                </p>
+                <p className="text-xs text-[#5B5366] mt-0.5">{topic.subtitle}</p>
+              </div>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

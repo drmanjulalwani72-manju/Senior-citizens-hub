@@ -1,39 +1,23 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
-  CheckCircle2,
+  Camera,
+  ChevronDown,
+  ChevronUp,
   Download,
+  ExternalLink,
+  Eye,
+  FileCheck,
   FileText,
-  Pencil,
+  FlaskConical,
+  FolderOpen,
   Plus,
-  Search,
+  Shield,
   Sparkles,
+  Stethoscope,
   Trash2,
   Upload,
-  Volume2,
 } from 'lucide-react';
-import { useAccessibility } from '../../context/AccessibilityContext';
-import { getTodayDateKey } from '../../lib/careStore';
 import type { DocumentCategory, MedicalDocument } from '../../types/care';
-
-const DOCUMENT_CATEGORIES: DocumentCategory[] = [
-  'Prescriptions',
-  'Blood Test Reports',
-  'Urine Test Reports',
-  'ECG Reports',
-  'Echocardiography Reports',
-  'X-Rays',
-  'CT Scan Reports',
-  'MRI Reports',
-  'Ultrasound Reports',
-  'Eye Examination Reports',
-  'Dental Records',
-  'Hearing Assessment Reports',
-  'Hospital Discharge Summaries',
-  'Surgery Records',
-  'Insurance Documents',
-  'Vaccination Records',
-  'Other Documents',
-];
 
 interface MedicalFilePanelProps {
   documents: MedicalDocument[];
@@ -55,6 +39,37 @@ interface MedicalFilePanelProps {
   onDeleteDocument?: (docId: string) => Promise<void>;
 }
 
+const CATEGORIES: DocumentCategory[] = [
+  'Blood Test Reports',
+  'Prescriptions',
+  'Eye Examination Reports',
+  'Hospital Discharge Summaries',
+  'ECG Reports',
+  'X-Rays',
+  'Insurance Documents',
+  'Vaccination Records',
+  'Other Documents',
+];
+
+function getCategoryStyle(category: DocumentCategory) {
+  switch (category) {
+    case 'Blood Test Reports':
+    case 'Urine Test Reports':
+      return { icon: FlaskConical, bg: 'bg-[#F0E7FA] text-[#7C4DAD]' };
+    case 'Prescriptions':
+      return { icon: Stethoscope, bg: 'bg-[#DDF5E8] text-[#147A50]' };
+    case 'Eye Examination Reports':
+      return { icon: Eye, bg: 'bg-[#E1F0FF] text-[#1D63B8]' };
+    case 'Hospital Discharge Summaries':
+    case 'Surgery Records':
+      return { icon: FileCheck, bg: 'bg-[#FCE4EC] text-[#AD1457]' };
+    case 'Insurance Documents':
+      return { icon: Shield, bg: 'bg-[#FFF4CC] text-[#9A6D00]' };
+    default:
+      return { icon: FileText, bg: 'bg-[#D9F3F0] text-[#0F766E]' };
+  }
+}
+
 export function MedicalFilePanel({
   documents,
   canEdit,
@@ -67,61 +82,49 @@ export function MedicalFilePanel({
   onUpdateDocument,
   onDeleteDocument,
 }: MedicalFilePanelProps) {
-  const { speakText } = useAccessibility();
-
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<string>('All');
-  const [showAdd, setShowAdd] = useState(false);
-
-  // Add form state
+  const [filterCat, setFilterCat] = useState<'All' | DocumentCategory>('All');
+  const [showUpload, setShowUpload] = useState(false);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<DocumentCategory>('Blood Test Reports');
-  const [examDate, setExamDate] = useState(getTodayDateKey());
+  const [examDate, setExamDate] = useState(new Date().toISOString().slice(0, 10));
   const [doctorOrHospital, setDoctorOrHospital] = useState('');
-  const [reportText, setReportText] = useState('');
+  const [extractedText, setExtractedText] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Rename state
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameText, setRenameText] = useState('');
+  const [expandedAiId, setExpandedAiId] = useState<string | null>(null);
+  const [explainingId, setExplainingId] = useState<string | null>(null);
+  const [explainConsent, setExplainConsent] = useState<Record<string, boolean>>({});
+  const [explainError, setExplainError] = useState<string | null>(null);
 
-  // AI Explainer state
-  const [explainDocId, setExplainDocId] = useState<string | null>(null);
-  const [explainInput, setExplainInput] = useState('');
-  const [aiConsent, setAiConsent] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiResult, setAiResult] = useState<string | null>(null);
-  const [savedExplainMsg, setSavedExplainMsg] = useState<string | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const filtered = documents.filter((d) => {
-    const matchesCat = categoryFilter === 'All' || d.category === categoryFilter;
-    const q = search.trim().toLowerCase();
-    const matchesQ =
-      !q ||
-      d.title.toLowerCase().includes(q) ||
-      d.category.toLowerCase().includes(q) ||
-      (d.doctorOrHospital || '').toLowerCase().includes(q);
-    return matchesCat && matchesQ;
-  });
+  const handleFilePick = (file: File | null) => {
+    if (!file) return;
+    setSelectedFile(file);
+    if (!title.trim()) {
+      setTitle(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
+    }
+    setShowUpload(true);
+  };
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     setSaving(true);
-    setFormError(null);
+    setUploadError(null);
     setUploadProgress(selectedFile ? 5 : null);
     try {
       await onAddDocument(
         {
           title: title.trim(),
           category,
-          examDate: examDate || getTodayDateKey(),
+          examDate,
           doctorOrHospital: doctorOrHospital.trim() || undefined,
-          extractedText: reportText.trim() || undefined,
+          extractedText: extractedText.trim() || undefined,
           uploadedByUid: currentUid,
           uploadedByName: currentName,
         },
@@ -130,31 +133,23 @@ export function MedicalFilePanel({
       );
       setTitle('');
       setDoctorOrHospital('');
-      setReportText('');
+      setExtractedText('');
       setSelectedFile(null);
       setUploadProgress(null);
-      setShowAdd(false);
+      setShowUpload(false);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not save document.');
+      setUploadError(err instanceof Error ? err.message : 'Unable to save report.');
     } finally {
       setSaving(false);
     }
   };
 
-  const openExplainer = (docItem: MedicalDocument) => {
-    setExplainDocId(docItem.id);
-    setExplainInput(docItem.extractedText || '');
-    setAiResult(docItem.aiExplanation || null);
-    setAiConsent(false);
-    setAiError(null);
-    setSavedExplainMsg(null);
-  };
+  const handleExplainDocument = async (doc: MedicalDocument) => {
+    setExplainError(null);
+    const textToExplain =
+      doc.extractedText?.trim() || `${doc.title} (${doc.category}) dated ${doc.examDate}.`;
 
-  const runAiExplanation = async (docItem: MedicalDocument) => {
-    if (!aiConsent || !explainInput.trim()) return;
-    setAiBusy(true);
-    setAiError(null);
-    setSavedExplainMsg(null);
+    setExplainingId(doc.id);
     try {
       const token = getIdToken ? await getIdToken() : null;
       const res = await fetch('/api/ai/explain-report', {
@@ -164,393 +159,300 @@ export function MedicalFilePanel({
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          reportTitle: docItem.title,
-          category: docItem.category,
-          examDate: docItem.examDate,
-          reportText: explainInput.trim(),
+          title: doc.title,
+          category: doc.category,
+          reportText: textToExplain,
+          consentConfirmed: true,
+          isDemo,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'AI explanation is temporarily unavailable.');
-      setAiResult(data.explanation);
+      if (!res.ok) {
+        throw new Error(data?.error || 'Could not explain report.');
+      }
+      await onUpdateDocument(doc.id, { aiExplanation: data.explanation });
+      setExpandedAiId(doc.id);
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Could not explain report right now.');
+      setExplainError(err instanceof Error ? err.message : 'Could not explain report.');
     } finally {
-      setAiBusy(false);
+      setExplainingId(null);
     }
   };
 
-  const saveExplanationToDoc = async (docItem: MedicalDocument) => {
-    if (!aiResult) return;
-    await onUpdateDocument(docItem.id, {
-      extractedText: explainInput.trim() || undefined,
-      aiExplanation: aiResult,
-    });
-    setSavedExplainMsg('Plain-English explanation saved to this document.');
-  };
-
-  const activeExplainDoc = documents.find((d) => d.id === explainDocId) || null;
+  const filteredDocs =
+    filterCat === 'All' ? documents : documents.filter((d) => d.category === filterCat);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1F1B24]">
-            My Medical File
-          </h1>
-          <p className="text-[#5B5366] text-base">
-            Store prescriptions and test reports privately—and get simple English explanations.
-          </p>
-        </div>
+    <div className="space-y-3.5 pb-12">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="font-display text-[20px] font-bold text-[#292638]">Medical Reports</h1>
         {canEdit && (
-          <button
-            type="button"
-            onClick={() => setShowAdd((v) => !v)}
-            className="inline-flex items-center gap-2 min-h-[48px] px-5 rounded-xl bg-[#6A1B9A] text-white font-semibold hover:bg-[#53147A]"
-          >
-            <Plus className="w-5 h-5" />
-            {showAdd ? 'Close Form' : 'Upload Report'}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => handleFilePick(e.target.files?.[0] || null)}
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,image/*"
+              className="hidden"
+              onChange={(e) => handleFilePick(e.target.files?.[0] || null)}
+            />
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              aria-label="Take Photo"
+              className="h-9 px-3 rounded-xl bg-[#F0E7FA] text-[#7C4DAD] text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Camera className="w-4 h-4" />
+              Camera
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowUpload((v) => !v)}
+              className="h-9 px-3 rounded-xl bg-[#7C4DAD] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {showUpload ? 'Close' : 'Upload'}
+            </button>
+          </div>
         )}
       </div>
 
       {/* Upload Form */}
-      {showAdd && canEdit && (
-        <form
-          onSubmit={handleUploadSubmit}
-          className="bg-white border border-[#E5DFEC] rounded-2xl p-6 space-y-4"
-        >
-          <h2 className="font-display text-xl font-bold text-[#1F1B24]">Add Medical Document</h2>
-          {formError && (
-            <div className="p-3.5 rounded-xl bg-[#D32F2F]/10 text-[#8E1C1C] text-sm font-medium">
-              {formError}
+      {showUpload && canEdit && (
+        <form onSubmit={handleUploadSubmit} className="app-card p-3.5 space-y-2.5">
+          {uploadError && (
+            <div className="p-2.5 rounded-xl bg-[#FCE4EC] text-[#B91C1C] text-xs font-semibold">
+              {uploadError}
             </div>
           )}
 
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Document Name *</label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Fasting Blood Sugar & HbA1c"
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Category</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as DocumentCategory)}
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC] bg-white"
-              >
-                {DOCUMENT_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Test / Visit Date</label>
-              <input
-                type="date"
-                value={examDate}
-                onChange={(e) => setExamDate(e.target.value)}
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Doctor or Lab (Optional)</label>
-              <input
-                type="text"
-                value={doctorOrHospital}
-                onChange={(e) => setDoctorOrHospital(e.target.value)}
-                placeholder="e.g. Dr. Mehta / Metropolis Lab"
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1">
-              Attach PDF or Photo (Optional, max 10 MB — private storage)
-            </label>
-            <label className="flex items-center gap-3 min-h-[52px] px-4 rounded-xl border border-dashed border-[#6A1B9A]/40 bg-[#FAF9F6] cursor-pointer hover:bg-[#F7F2FC]">
-              <Upload className="w-5 h-5 text-[#6A1B9A] shrink-0" />
-              <span className="text-sm text-[#1F1B24] truncate">
-                {selectedFile ? selectedFile.name : 'Choose a PDF or photo from your device'}
-              </span>
-              <input
-                type="file"
-                accept=".pdf,image/*"
-                className="hidden"
-                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-              />
-            </label>
-            {isDemo && selectedFile && (
-              <p className="text-xs text-[#5B5366] mt-1">
-                Demo mode keeps file references in browser memory only.
-              </p>
-            )}
-            {uploadProgress !== null && (
-              <p className="text-xs font-semibold text-[#00897B] mt-1">
-                Uploading privately: {uploadProgress}%
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1">
-              Key Printed Values (Optional — helps AI explain the report in plain English)
-            </label>
-            <textarea
-              rows={3}
-              value={reportText}
-              onChange={(e) => setReportText(e.target.value)}
-              placeholder="e.g. HbA1c: 6.9% (Ref: <5.7%), Fasting Sugar: 124 mg/dL (Ref: 70-99)"
-              className="w-full p-3 rounded-xl border border-[#E5DFEC] text-sm"
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Report name"
+              className="col-span-2 h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+            />
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value as DocumentCategory)}
+              className="h-10 px-2.5 rounded-xl border border-[#EAE6F2] bg-white text-xs font-semibold"
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              value={examDate}
+              onChange={(e) => setExamDate(e.target.value)}
+              className="h-10 px-2.5 rounded-xl border border-[#EAE6F2] font-mono-num text-xs"
             />
           </div>
+
+          <input
+            type="text"
+            value={doctorOrHospital}
+            onChange={(e) => setDoctorOrHospital(e.target.value)}
+            placeholder="Lab or doctor (optional)"
+            className="w-full h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+          />
+
+          <div className="p-2.5 rounded-xl bg-[#FAFAFC] border border-dashed border-[#7C4DAD]/40 flex items-center justify-between gap-2">
+            <span className="text-xs text-[#626273] truncate">
+              {selectedFile ? selectedFile.name : 'Attach PDF or photo'}
+            </span>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="h-8 px-3 rounded-lg bg-white border border-[#EAE6F2] text-[11px] font-semibold text-[#7C4DAD] shrink-0"
+            >
+              Choose
+            </button>
+          </div>
+
+          <textarea
+            rows={2}
+            value={extractedText}
+            onChange={(e) => setExtractedText(e.target.value)}
+            placeholder="Optional key values for AI summary"
+            className="w-full p-2.5 rounded-xl border border-[#EAE6F2] text-xs"
+          />
+
+          {uploadProgress !== null && (
+            <div className="w-full h-2 rounded-full bg-[#F0E7FA] overflow-hidden">
+              <div className="h-full bg-[#7C4DAD] transition-all" style={{ width: `${uploadProgress}%` }} />
+            </div>
+          )}
 
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[48px] px-6 rounded-xl bg-[#6A1B9A] text-white font-semibold hover:bg-[#53147A] disabled:opacity-60"
+            className="w-full h-10 rounded-xl bg-[#7C4DAD] text-white font-semibold text-xs"
           >
-            {saving ? 'Saving Privately...' : 'Save to Medical File'}
+            {saving ? 'Saving...' : 'Save Report'}
           </button>
         </form>
       )}
 
-      {/* AI Medical Report Explainer Card */}
-      {activeExplainDoc && (
-        <div className="bg-[#F7F2FC] border border-[#6A1B9A]/30 rounded-2xl p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#6A1B9A]" />
-              <h2 className="font-display text-xl font-bold text-[#1F1B24]">
-                AI Report Explainer — {activeExplainDoc.title}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => setExplainDocId(null)}
-              className="text-sm font-semibold text-[#5B5366] hover:text-[#1F1B24]"
-            >
-              Close
-            </button>
-          </div>
+      {/* Horizontal Category Filter Pills */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        {(['All', ...CATEGORIES] as const).map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            onClick={() => setFilterCat(cat)}
+            className={`shrink-0 h-8 px-3 rounded-xl text-xs font-semibold border ${
+              filterCat === cat
+                ? 'bg-[#7C4DAD] text-white border-[#7C4DAD]'
+                : 'bg-white text-[#626273] border-[#EAE6F2]'
+            }`}
+          >
+            {cat.replace(' Reports', '').replace(' Documents', '')}
+          </button>
+        ))}
+      </div>
 
-          <p className="text-sm text-[#5B5366]">
-            Check or type the printed values from your report below. AI never guesses unreadable numbers or diagnoses conditions.
-          </p>
-
-          <textarea
-            rows={4}
-            value={explainInput}
-            onChange={(e) => setExplainInput(e.target.value)}
-            placeholder="Type or confirm key numbers printed on the report (e.g. HbA1c 6.9%, LDL 112 mg/dL, Reference range...)"
-            className="w-full p-3.5 rounded-xl border border-[#E5DFEC] bg-white text-sm"
-          />
-
-          <label className="flex items-start gap-2.5 text-sm text-[#1F1B24] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={aiConsent}
-              onChange={(e) => setAiConsent(e.target.checked)}
-              className="mt-1 w-4 h-4 accent-[#6A1B9A]"
-            />
-            <span>
-              I confirm these values are accurate and authorize Care Companion AI to explain them for general education (not a medical diagnosis).
-            </span>
-          </label>
-
-          {aiError && (
-            <p className="text-sm text-[#8E1C1C] bg-[#D32F2F]/10 p-3 rounded-xl">{aiError}</p>
-          )}
-
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              disabled={!aiConsent || !explainInput.trim() || aiBusy}
-              onClick={() => runAiExplanation(activeExplainDoc)}
-              className="min-h-[46px] px-5 rounded-xl bg-[#6A1B9A] text-white font-semibold text-sm hover:bg-[#53147A] disabled:opacity-50"
-            >
-              {aiBusy ? 'Explaining...' : 'Explain in Simple English'}
-            </button>
-
-            {aiResult && canEdit && (
-              <button
-                type="button"
-                onClick={() => saveExplanationToDoc(activeExplainDoc)}
-                className="min-h-[46px] px-5 rounded-xl bg-[#00897B] text-white font-semibold text-sm hover:opacity-95"
-              >
-                Save Explanation to File
-              </button>
-            )}
-          </div>
-
-          {savedExplainMsg && (
-            <p className="text-sm font-medium text-[#0B4F46] flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4" />
-              {savedExplainMsg}
-            </p>
-          )}
-
-          {aiResult && (
-            <div className="bg-white border border-[#E5DFEC] rounded-xl p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#6A1B9A]">Plain-English Summary</span>
-                <button
-                  type="button"
-                  onClick={() => speakText(aiResult)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#6A1B9A]"
-                >
-                  <Volume2 className="w-4 h-4" />
-                  Read Aloud
-                </button>
-              </div>
-              <p className="text-sm text-[#1F1B24] whitespace-pre-line leading-relaxed">
-                {aiResult}
-              </p>
-            </div>
-          )}
+      {explainError && (
+        <div className="p-2.5 rounded-xl bg-[#FCE4EC] text-[#B91C1C] text-xs font-semibold">
+          {explainError}
         </div>
       )}
 
-      {/* Search & Filter */}
-      <div className="bg-white border border-[#E5DFEC] rounded-2xl p-4 flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[#5B5366] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by report name, doctor, or lab..."
-            className="w-full min-h-[46px] pl-10 pr-4 rounded-xl border border-[#E5DFEC] text-sm"
-          />
+      {/* Compact Visual Gallery Cards */}
+      {filteredDocs.length === 0 ? (
+        <div className="app-card p-6 text-center space-y-1">
+          <FolderOpen className="w-7 h-7 text-[#7C4DAD] mx-auto" />
+          <p className="text-sm font-bold text-[#292638]">No reports saved</p>
         </div>
-        <select
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="min-h-[46px] px-4 rounded-xl border border-[#E5DFEC] bg-white text-sm font-medium"
-        >
-          <option value="All">All Categories ({documents.length})</option>
-          {DOCUMENT_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-      </div>
+      ) : (
+        <div className="grid sm:grid-cols-2 gap-2.5">
+          {filteredDocs.map((doc) => {
+            const { icon: CatIcon, bg } = getCategoryStyle(doc.category);
+            const aiOpen = expandedAiId === doc.id;
+            return (
+              <article key={doc.id} className="app-card p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${bg}`}>
+                      <CatIcon className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-[#292638] truncate">{doc.title}</h3>
+                      <p className="text-[11px] text-[#626273] truncate">
+                        {doc.examDate}
+                        {doc.doctorOrHospital ? ` · ${doc.doctorOrHospital}` : ''}
+                      </p>
+                    </div>
+                  </div>
 
-      {/* Document List */}
-      <div className="space-y-3">
-        {filtered.length === 0 ? (
-          <div className="bg-white border border-[#E5DFEC] rounded-2xl p-8 text-center">
-            <FileText className="w-8 h-8 text-[#6A1B9A]/60 mx-auto mb-2" />
-            <p className="text-[#5B5366] text-base">
-              No medical documents found yet. Tap <strong>Upload Report</strong> to store prescriptions or test reports safely.
-            </p>
-          </div>
-        ) : (
-          filtered.map((docItem) => (
-            <div
-              key={docItem.id}
-              className="bg-white border border-[#E5DFEC] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-            >
-              <div className="min-w-0 flex-1">
-                {renamingId === docItem.id ? (
-                  <div className="flex items-center gap-2 mb-1">
-                    <input
-                      type="text"
-                      value={renameText}
-                      onChange={(e) => setRenameText(e.target.value)}
-                      className="flex-1 min-h-[40px] px-3 rounded-lg border border-[#6A1B9A] text-sm"
-                    />
+                  <div className="flex items-center gap-1 shrink-0">
+                    {doc.downloadUrl && (
+                      <>
+                        <a
+                          href={doc.downloadUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="View file"
+                          className="w-8 h-8 rounded-lg bg-[#E1F0FF] text-[#1D63B8] flex items-center justify-center"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                        <a
+                          href={doc.downloadUrl}
+                          download
+                          aria-label="Download file"
+                          className="w-8 h-8 rounded-lg bg-[#DDF5E8] text-[#147A50] flex items-center justify-center"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </a>
+                      </>
+                    )}
+                    {canDelete && onDeleteDocument && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteDocument(doc.id)}
+                        aria-label="Delete"
+                        className="w-8 h-8 rounded-lg text-[#626273] hover:text-[#D32F2F] flex items-center justify-center"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Collapsible AI Summary */}
+                {doc.aiExplanation ? (
+                  <div className="pt-1 border-t border-[#EAE6F2]">
                     <button
                       type="button"
-                      onClick={async () => {
-                        if (renameText.trim()) {
-                          await onUpdateDocument(docItem.id, { title: renameText.trim() });
-                        }
-                        setRenamingId(null);
-                      }}
-                      className="min-h-[40px] px-3 rounded-lg bg-[#6A1B9A] text-white text-xs font-semibold"
+                      onClick={() => setExpandedAiId(aiOpen ? null : doc.id)}
+                      className="w-full flex items-center justify-between text-xs font-semibold text-[#7C4DAD] py-1"
                     >
-                      Save
+                      <span className="inline-flex items-center gap-1">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        AI Summary
+                      </span>
+                      {aiOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    </button>
+                    {aiOpen && (
+                      <p className="text-xs text-[#292638] whitespace-pre-line leading-relaxed pt-1">
+                        {doc.aiExplanation}
+                      </p>
+                    )}
+                  </div>
+                ) : canEdit ? (
+                  <div className="pt-1.5 border-t border-[#EAE6F2] flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-1.5 text-[11px] text-[#626273] cursor-pointer min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(explainConsent[doc.id])}
+                        onChange={(e) =>
+                          setExplainConsent((prev) => ({ ...prev, [doc.id]: e.target.checked }))
+                        }
+                        className="w-3.5 h-3.5 accent-[#7C4DAD] shrink-0"
+                      />
+                      <span className="truncate">Consent AI summary</span>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={!explainConsent[doc.id] || explainingId === doc.id}
+                      onClick={() => handleExplainDocument(doc)}
+                      className="h-8 px-2.5 rounded-lg bg-[#F0E7FA] text-[#7C4DAD] text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-45 shrink-0"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      {explainingId === doc.id ? '...' : 'Explain'}
                     </button>
                   </div>
-                ) : (
-                  <p className="font-display font-bold text-lg text-[#1F1B24] truncate">
-                    {docItem.title}
-                  </p>
-                )}
-                <p className="text-sm text-[#5B5366]">
-                  {docItem.category} · <span className="font-mono-num">{docItem.examDate}</span>
-                  {docItem.doctorOrHospital ? ` · ${docItem.doctorOrHospital}` : ''}
-                </p>
-                {docItem.aiExplanation && (
-                  <p className="text-xs font-semibold text-[#00897B] mt-1">
-                    Plain-English explanation saved
-                  </p>
-                )}
-              </div>
+                ) : null}
+              </article>
+            );
+          })}
+        </div>
+      )}
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => openExplainer(docItem)}
-                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-xl bg-[#EDE0F7] text-[#6A1B9A] text-xs font-semibold hover:opacity-90"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  Explain with AI
-                </button>
-
-                {docItem.downloadUrl && (
-                  <a
-                    href={docItem.downloadUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC] text-xs font-semibold text-[#1F1B24]"
-                  >
-                    <Download className="w-4 h-4 text-[#00897B]" />
-                    Open File
-                  </a>
-                )}
-
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenamingId(docItem.id);
-                      setRenameText(docItem.title);
-                    }}
-                    aria-label="Rename document"
-                    className="min-w-[42px] min-h-[42px] rounded-xl border border-[#E5DFEC] flex items-center justify-center text-[#5B5366] hover:text-[#6A1B9A]"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                )}
-
-                {canDelete && onDeleteDocument && (
-                  <button
-                    type="button"
-                    onClick={() => onDeleteDocument(docItem.id)}
-                    aria-label="Delete document"
-                    className="min-w-[42px] min-h-[42px] rounded-xl border border-[#E5DFEC] flex items-center justify-center text-[#D32F2F]"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+      {/* Floating Upload Action Button */}
+      {canEdit && !showUpload && (
+        <button
+          type="button"
+          onClick={() => setShowUpload(true)}
+          aria-label="Upload report"
+          className="no-print fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-20 w-12 h-12 rounded-full bg-[#7C4DAD] text-white shadow-lg flex items-center justify-center hover:bg-[#6A3FA0] active:scale-95"
+        >
+          <Plus className="w-6 h-6" />
+        </button>
+      )}
     </div>
   );
 }

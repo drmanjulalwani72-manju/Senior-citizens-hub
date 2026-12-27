@@ -1,32 +1,44 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   MessageSquare,
   PhoneCall,
   Send,
-  Shield,
+  Settings,
   UserPlus,
   UserX,
 } from 'lucide-react';
 import {
   DEFAULT_FAMILY_PERMISSIONS,
   type AccessLevel,
+  type FamilyAccessRequest,
   type FamilyConnection,
   type FamilyInvitation,
   type FamilyMessage,
   type FamilyPermissions,
   type UserRole,
 } from '../../types/care';
+import { CarePhoto } from '../CarePhoto';
 
 interface FamilyPanelProps {
   role: UserRole;
   isDemo: boolean;
+  initialTab?: 'messages' | 'access';
   messages: FamilyMessage[];
   connections: FamilyConnection[];
   invitations: FamilyInvitation[];
   primaryContactPhone?: string;
   onSendMessage: (text: string, type: FamilyMessage['messageType']) => Promise<void>;
+  onLookupFamilyRequest?: (code: string) => Promise<FamilyAccessRequest>;
+  onApproveFamilyRequest?: (params: {
+    requestCode: string;
+    accessLevel: AccessLevel;
+    permissions: FamilyPermissions;
+  }) => Promise<FamilyConnection>;
   onCreateInvite?: (params: {
     invitedEmail: string;
     relationship: string;
@@ -41,16 +53,16 @@ interface FamilyPanelProps {
 }
 
 const PERM_LABELS: Array<{ key: keyof FamilyPermissions; label: string }> = [
-  { key: 'profile', label: 'Health Profile' },
-  { key: 'checkins', label: 'Daily Check-Ins & Wellness' },
+  { key: 'profile', label: 'Profile' },
+  { key: 'checkins', label: 'Check-Ins' },
   { key: 'medications', label: 'Medicines' },
-  { key: 'measurements', label: 'Vitals & Charts' },
+  { key: 'measurements', label: 'Health Vitals' },
   { key: 'eyeHealth', label: 'Eye Health' },
-  { key: 'appointments', label: 'Appointments & Calendar' },
-  { key: 'documents', label: 'Medical Documents' },
-  { key: 'expenses', label: 'Medical Expenses' },
-  { key: 'reports', label: 'Weekly & Monthly Reports' },
-  { key: 'emergency', label: 'Emergency Alerts' },
+  { key: 'appointments', label: 'Visits' },
+  { key: 'documents', label: 'Reports' },
+  { key: 'expenses', label: 'Expenses' },
+  { key: 'reports', label: 'Summaries' },
+  { key: 'emergency', label: 'Emergency' },
 ];
 
 const RELATIONSHIPS = [
@@ -61,26 +73,56 @@ const RELATIONSHIPS = [
   'Granddaughter',
   'Brother',
   'Sister',
-  'Other trusted family',
+  'Other family',
 ];
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'FM';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 export function FamilyPanel({
   role,
   isDemo,
+  initialTab,
   messages,
   connections,
   invitations,
   primaryContactPhone,
   onSendMessage,
+  onLookupFamilyRequest,
+  onApproveFamilyRequest,
   onCreateInvite,
   onRevokeInvite,
   onUpdateConnection,
 }: FamilyPanelProps) {
-  const [tab, setTab] = useState<'messages' | 'access'>('messages');
+  const [tab, setTab] = useState<'messages' | 'access'>(
+    role === 'senior' ? initialTab || 'access' : 'messages'
+  );
+
+  useEffect(() => {
+    if (role === 'senior' && initialTab) {
+      setTab(initialTab);
+    }
+  }, [initialTab, role]);
+
   const [msgText, setMsgText] = useState('');
   const [sending, setSending] = useState(false);
 
-  // Invite form state
+  const [familyCodeInput, setFamilyCodeInput] = useState('');
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [pendingRequest, setPendingRequest] = useState<FamilyAccessRequest | null>(null);
+  const [approveAccessLevel, setApproveAccessLevel] = useState<AccessLevel>('view');
+  const [approvePermissions, setApprovePermissions] = useState<FamilyPermissions>({
+    ...DEFAULT_FAMILY_PERMISSIONS,
+  });
+  const [approving, setApproving] = useState(false);
+  const [codeNotice, setCodeNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [expandedConnId, setExpandedConnId] = useState<string | null>(null);
+
+  const [showEmailInvite, setShowEmailInvite] = useState(false);
   const [invitedEmail, setInvitedEmail] = useState('');
   const [relationship, setRelationship] = useState('Son');
   const [accessLevel, setAccessLevel] = useState<AccessLevel>('view');
@@ -106,9 +148,56 @@ export function FamilyPanel({
   const handleQuickCallRequest = async () => {
     setSending(true);
     try {
-      await onSendMessage('Please give me a call when you are free.', 'call_request');
+      await onSendMessage('Please call me when free.', 'call_request');
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleLookupCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onLookupFamilyRequest || !familyCodeInput.trim()) return;
+    setLookupBusy(true);
+    setCodeNotice(null);
+    setPendingRequest(null);
+    try {
+      const req = await onLookupFamilyRequest(familyCodeInput.trim().toUpperCase());
+      setPendingRequest(req);
+      setApproveAccessLevel(req.requestedAccessLevel || 'view');
+      setApprovePermissions({ ...DEFAULT_FAMILY_PERMISSIONS });
+    } catch (err) {
+      setCodeNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Code not found.',
+      });
+    } finally {
+      setLookupBusy(false);
+    }
+  };
+
+  const handleApproveRequest = async () => {
+    if (!onApproveFamilyRequest || !pendingRequest) return;
+    setApproving(true);
+    setCodeNotice(null);
+    try {
+      const conn = await onApproveFamilyRequest({
+        requestCode: pendingRequest.requestCode,
+        accessLevel: approveAccessLevel,
+        permissions: approvePermissions,
+      });
+      setPendingRequest(null);
+      setFamilyCodeInput('');
+      setCodeNotice({
+        ok: true,
+        text: `${conn.familyMemberName} connected ✓`,
+      });
+    } catch (err) {
+      setCodeNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Could not approve code.',
+      });
+    } finally {
+      setApproving(false);
     }
   };
 
@@ -143,73 +232,61 @@ export function FamilyPanel({
   const activeConnections = connections.filter((c) => c.status === 'active');
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1F1B24]">
-            {role === 'senior' ? 'My Family' : 'Family Messages'}
-          </h1>
-          <p className="text-[#5B5366] text-base">
-            {role === 'senior'
-              ? 'Message loved ones and control exactly what they can see.'
-              : 'Send warm notes or quick call requests.'}
-          </p>
-        </div>
-
-        {role === 'senior' && (
-          <div className="inline-flex p-1 bg-[#EDE0F7]/70 rounded-xl gap-1">
-            <button
-              type="button"
-              onClick={() => setTab('messages')}
-              className={`min-h-[44px] px-4 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 ${
-                tab === 'messages' ? 'bg-white text-[#6A1B9A]' : 'text-[#5B5366]'
-              }`}
-            >
-              <MessageSquare className="w-4 h-4" />
-              Messages
-            </button>
+    <div className="space-y-3.5">
+      {role === 'senior' && (
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-display text-[20px] font-bold text-[#292638]">My Family</h1>
+          <div className="inline-flex p-0.5 bg-[#F0E7FA] rounded-xl gap-0.5">
             <button
               type="button"
               onClick={() => setTab('access')}
-              className={`min-h-[44px] px-4 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 ${
-                tab === 'access' ? 'bg-white text-[#6A1B9A]' : 'text-[#5B5366]'
+              className={`h-8 px-3 rounded-lg text-xs font-semibold ${
+                tab === 'access' ? 'bg-white text-[#7C4DAD] shadow-2xs' : 'text-[#626273]'
               }`}
             >
-              <Shield className="w-4 h-4" />
-              Access &amp; Invites
+              Family
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('messages')}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold ${
+                tab === 'messages' ? 'bg-white text-[#7C4DAD] shadow-2xs' : 'text-[#626273]'
+              }`}
+            >
+              Messages
             </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* MESSAGES TAB */}
+      {/* COMPACT WHATSAPP-STYLE MESSAGES */}
       {tab === 'messages' && (
-        <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6 space-y-5">
-          <div className="flex flex-wrap items-center gap-3 pb-4 border-b border-[#E5DFEC]">
+        <div className="app-card overflow-hidden flex flex-col">
+          <div className="p-2.5 border-b border-[#EAE6F2] flex items-center gap-2">
             <button
               type="button"
               disabled={sending}
               onClick={handleQuickCallRequest}
-              className="inline-flex items-center gap-2 min-h-[46px] px-4 rounded-xl bg-[#EDE0F7] text-[#6A1B9A] font-semibold text-sm hover:opacity-90"
+              className="h-9 px-3 rounded-xl bg-[#F0E7FA] text-[#7C4DAD] font-semibold text-xs inline-flex items-center gap-1.5"
             >
-              <PhoneCall className="w-4 h-4" />
-              Ask for a Phone Call
+              <PhoneCall className="w-3.5 h-3.5" />
+              Request Call
             </button>
             {primaryContactPhone && (
               <a
                 href={`tel:${primaryContactPhone}`}
-                className="inline-flex items-center gap-2 min-h-[46px] px-4 rounded-xl bg-[#E8F5E9] text-[#0B4F46] font-semibold text-sm"
+                className="h-9 px-3 rounded-xl bg-[#DDF5E8] text-[#145A3C] font-semibold text-xs inline-flex items-center gap-1.5"
               >
-                <PhoneCall className="w-4 h-4" />
-                Call {primaryContactPhone}
+                <PhoneCall className="w-3.5 h-3.5" />
+                Call
               </a>
             )}
           </div>
 
-          <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+          <div className="p-3 space-y-2.5 max-h-[360px] overflow-y-auto bg-[#FAFAFC]">
             {messages.length === 0 ? (
-              <p className="text-center py-8 text-[#5B5366]">
-                No messages yet. Send a quick note below.
+              <p className="text-center py-8 text-xs text-[#626273]">
+                No messages yet.
               </p>
             ) : (
               messages.map((m) => {
@@ -217,282 +294,419 @@ export function FamilyPanel({
                 return (
                   <div
                     key={m.id}
-                    className={`p-4 rounded-2xl max-w-lg ${
-                      isMine
-                        ? 'ml-auto bg-[#F7F2FC] border border-[#6A1B9A]/25'
-                        : 'bg-[#FAF9F6] border border-[#E5DFEC]'
-                    }`}
+                    className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                   >
-                    <p className="text-xs font-semibold text-[#5B5366] mb-1">
-                      {m.senderName}
-                      {m.messageType === 'call_request' ? ' · Call Request' : ''}
-                    </p>
-                    <p className="text-base text-[#1F1B24]">{m.text}</p>
+                    <div
+                      className={`max-w-[82%] px-3 py-2 rounded-2xl ${
+                        isMine
+                          ? 'bg-[#7C4DAD] text-white rounded-br-sm'
+                          : 'bg-white border border-[#EAE6F2] text-[#292638] rounded-bl-sm'
+                      }`}
+                    >
+                      <p
+                        className={`text-[10px] font-semibold mb-0.5 ${
+                          isMine ? 'text-[#F0E7FA]' : 'text-[#7C4DAD]'
+                        }`}
+                      >
+                        {m.senderName}
+                      </p>
+                      <p className="text-sm leading-snug">{m.text}</p>
+                    </div>
                   </div>
                 );
               })
             )}
           </div>
 
-          <form onSubmit={handleSend} className="flex gap-2 pt-2">
+          <form onSubmit={handleSend} className="p-2.5 bg-white border-t border-[#EAE6F2] flex gap-2">
             <input
               type="text"
               maxLength={500}
               value={msgText}
               onChange={(e) => setMsgText(e.target.value)}
-              placeholder="Write a short message..."
-              className="flex-1 min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
+              placeholder="Write a message..."
+              className="flex-1 h-10 px-3.5 rounded-xl border border-[#EAE6F2] text-sm min-w-0"
             />
             <button
               type="submit"
               disabled={sending || !msgText.trim()}
-              className="min-h-[48px] px-5 rounded-xl bg-[#6A1B9A] text-white font-semibold inline-flex items-center gap-2 hover:bg-[#53147A] disabled:opacity-50"
+              aria-label="Send"
+              className="w-10 h-10 rounded-xl bg-[#7C4DAD] text-white flex items-center justify-center disabled:opacity-50 shrink-0"
             >
               <Send className="w-4 h-4" />
-              Send
             </button>
           </form>
         </div>
       )}
 
-      {/* ACCESS & INVITES TAB (Senior Only) */}
+      {/* SENIOR FAMILY ACCESS & CODE APPROVAL */}
       {tab === 'access' && role === 'senior' && (
-        <div className="space-y-6">
-          {/* Invite Form */}
-          <form
-            onSubmit={handleInviteSubmit}
-            className="bg-white border border-[#E5DFEC] rounded-2xl p-6 space-y-5"
-          >
-            <div className="flex items-center gap-2">
-              <UserPlus className="w-5 h-5 text-[#6A1B9A]" />
-              <h2 className="font-display text-xl font-bold text-[#1F1B24]">
-                Invite a Trusted Family Member
-              </h2>
+        <div className="space-y-3.5">
+          {/* Compact Accept Code Card with 64px thumbnail */}
+          <div className="app-card p-3.5 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-20 h-16 rounded-xl overflow-hidden border border-[#EAE6F2] shrink-0">
+                <CarePhoto photoKey="familyConnection" className="w-full h-full" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-display text-[15px] font-bold text-[#292638] leading-snug">
+                  Enter your family member&apos;s code.
+                </p>
+                <p className="text-xs text-[#626273] mt-0.5">
+                  You choose what they can view.
+                </p>
+              </div>
             </div>
 
-            {createdCode && (
-              <div className="p-4 rounded-xl bg-[#E8F5E9] border border-[#00897B]/30 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-[#0B4F46]">
-                    7-Day Invitation Code Created
-                  </p>
-                  <p className="font-mono-num text-xl font-bold text-[#1F1B24]">{createdCode}</p>
-                  <p className="text-xs text-[#5B5366]">
-                    Share this single-use code with your relative to connect after they sign in with Google.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copyCode(createdCode)}
-                  className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-white border border-[#00897B] text-[#0B4F46] font-semibold text-sm"
-                >
-                  {copiedCode ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  {copiedCode ? 'Copied' : 'Copy Code'}
-                </button>
+            {codeNotice && (
+              <div
+                className={`p-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${
+                  codeNotice.ok
+                    ? 'bg-[#DDF5E8] text-[#145A3C]'
+                    : 'bg-[#FCE4EC] text-[#B91C1C]'
+                }`}
+              >
+                {codeNotice.ok && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                <span>{codeNotice.text}</span>
               </div>
             )}
 
-            <div className="grid sm:grid-cols-3 gap-4">
-              <div className="sm:col-span-2">
-                <label className="block text-sm font-medium mb-1">Family Member&apos;s Google Email</label>
+            {!pendingRequest ? (
+              <form onSubmit={handleLookupCode} className="flex gap-2">
                 <input
-                  type="email"
+                  type="text"
                   required
-                  value={invitedEmail}
-                  onChange={(e) => setInvitedEmail(e.target.value)}
-                  placeholder="relative@gmail.com"
-                  className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
+                  value={familyCodeInput}
+                  onChange={(e) => setFamilyCodeInput(e.target.value)}
+                  placeholder="FAM-XXXX-XXXX"
+                  className="flex-1 h-11 px-3.5 rounded-xl border border-[#EAE6F2] font-mono-num text-sm uppercase min-w-0"
                 />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Relationship</label>
-                <select
-                  value={relationship}
-                  onChange={(e) => setRelationship(e.target.value)}
-                  className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC] bg-white"
-                >
-                  {RELATIONSHIPS.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <p className="text-sm font-medium text-[#1F1B24] mb-2">Access Level</p>
-              <div className="flex flex-wrap gap-3">
                 <button
-                  type="button"
-                  onClick={() => setAccessLevel('view')}
-                  className={`min-h-[44px] px-4 rounded-xl border text-sm font-semibold ${
-                    accessLevel === 'view'
-                      ? 'bg-[#6A1B9A] text-white border-[#6A1B9A]'
-                      : 'bg-[#FAF9F6] text-[#1F1B24] border-[#E5DFEC]'
-                  }`}
+                  type="submit"
+                  disabled={lookupBusy || !familyCodeInput.trim()}
+                  className="h-11 px-4 rounded-xl bg-[#7C4DAD] text-white text-xs font-semibold hover:bg-[#6A3FA0] disabled:opacity-60 shrink-0"
                 >
-                  View Only (Recommended)
+                  {lookupBusy ? '...' : 'Verify'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setAccessLevel('edit')}
-                  className={`min-h-[44px] px-4 rounded-xl border text-sm font-semibold ${
-                    accessLevel === 'edit'
-                      ? 'bg-[#6A1B9A] text-white border-[#6A1B9A]'
-                      : 'bg-[#FAF9F6] text-[#1F1B24] border-[#E5DFEC]'
-                  }`}
-                >
-                  View &amp; Help Update
-                </button>
-              </div>
-            </div>
+              </form>
+            ) : (
+              <div className="p-3 rounded-xl bg-[#F0E7FA]/60 border border-[#7C4DAD]/20 space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-full bg-[#7C4DAD] text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
+                    {initialsOf(pendingRequest.familyMemberName)}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#292638] truncate">
+                      {pendingRequest.familyMemberName} ({pendingRequest.relationship})
+                    </p>
+                    <p className="text-[11px] font-mono-num text-[#7C4DAD]">
+                      {pendingRequest.requestCode}
+                    </p>
+                  </div>
+                </div>
 
-            <div>
-              <p className="text-sm font-medium text-[#1F1B24] mb-2">
-                Choose what they can see
-              </p>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {PERM_LABELS.map((item) => {
-                  const checked = permissions[item.key];
-                  return (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setApproveAccessLevel('view')}
+                    className={`h-9 rounded-lg border text-xs font-semibold ${
+                      approveAccessLevel === 'view'
+                        ? 'bg-[#7C4DAD] text-white border-[#7C4DAD]'
+                        : 'bg-white text-[#292638] border-[#EAE6F2]'
+                    }`}
+                  >
+                    View Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setApproveAccessLevel('edit')}
+                    className={`h-9 rounded-lg border text-xs font-semibold ${
+                      approveAccessLevel === 'edit'
+                        ? 'bg-[#7C4DAD] text-white border-[#7C4DAD]'
+                        : 'bg-white text-[#292638] border-[#EAE6F2]'
+                    }`}
+                  >
+                    View &amp; Edit
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {PERM_LABELS.map((item) => (
                     <label
                       key={item.key}
-                      className="flex items-center gap-2.5 p-3 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC] cursor-pointer"
+                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-[#EAE6F2] text-xs font-medium cursor-pointer"
                     >
                       <input
                         type="checkbox"
-                        checked={checked}
+                        checked={Boolean(approvePermissions[item.key])}
                         onChange={(e) =>
-                          setPermissions((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                          setApprovePermissions((prev) => ({
+                            ...prev,
+                            [item.key]: e.target.checked,
+                          }))
                         }
-                        className="w-4 h-4 accent-[#6A1B9A]"
+                        className="w-3.5 h-3.5 accent-[#7C4DAD]"
                       />
-                      <span className="text-sm font-medium text-[#1F1B24]">{item.label}</span>
+                      <span className="truncate">{item.label}</span>
                     </label>
+                  ))}
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={approving}
+                    onClick={handleApproveRequest}
+                    className="flex-1 h-10 rounded-xl bg-[#147A50] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Check className="w-4 h-4" />
+                    {approving ? 'Saving...' : 'Accept & Connect'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={approving}
+                    onClick={() => setPendingRequest(null)}
+                    className="h-10 px-4 rounded-xl bg-white border border-[#EAE6F2] text-[#626273] text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Connected Family Member Compact Horizontal Cards */}
+          <div className="app-card p-3.5 space-y-2.5">
+            <h2 className="font-display text-[15px] font-semibold text-[#292638]">
+              Connected Family ({activeConnections.length})
+            </h2>
+
+            {activeConnections.length === 0 ? (
+              <p className="text-xs text-[#626273] py-2">
+                No family members connected yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {activeConnections.map((conn) => {
+                  const isOpen = expandedConnId === conn.connectionId;
+                  return (
+                    <div
+                      key={conn.connectionId}
+                      className="p-2.5 rounded-xl bg-[#FAFAFC] border border-[#EAE6F2] space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-[#F0E7FA] text-[#7C4DAD] font-display font-bold text-xs flex items-center justify-center shrink-0">
+                            {initialsOf(conn.familyMemberName)}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#292638] truncate">
+                              {conn.familyMemberName}
+                            </p>
+                            <p className="text-[11px] font-semibold text-[#147A50]">
+                              {conn.relationship} · Connected ✓
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {primaryContactPhone && (
+                            <a
+                              href={`tel:${primaryContactPhone}`}
+                              aria-label="Call"
+                              className="w-9 h-9 rounded-xl bg-[#DDF5E8] text-[#147A50] flex items-center justify-center"
+                            >
+                              <PhoneCall className="w-4 h-4" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setTab('messages')}
+                            aria-label="Message"
+                            className="w-9 h-9 rounded-xl bg-[#F0E7FA] text-[#7C4DAD] flex items-center justify-center"
+                          >
+                            <MessageSquare className="w-4 h-4" />
+                          </button>
+                          {onUpdateConnection && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedConnId(isOpen ? null : conn.connectionId)
+                              }
+                              aria-label="Permissions"
+                              className="w-9 h-9 rounded-xl bg-white border border-[#EAE6F2] text-[#626273] flex items-center justify-center"
+                            >
+                              <Settings className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isOpen && onUpdateConnection && (
+                        <div className="pt-2 border-t border-[#EAE6F2] space-y-2">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                            {PERM_LABELS.map((item) => {
+                              const enabled = Boolean(conn.permissions[item.key]);
+                              return (
+                                <button
+                                  key={item.key}
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateConnection(conn.connectionId, {
+                                      permissions: { ...conn.permissions, [item.key]: !enabled },
+                                    })
+                                  }
+                                  className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold border text-left truncate ${
+                                    enabled
+                                      ? 'bg-[#DDF5E8] text-[#145A3C] border-[#147A50]/25'
+                                      : 'bg-white text-[#626273] border-[#EAE6F2] line-through'
+                                  }`}
+                                >
+                                  {item.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateConnection(conn.connectionId, { status: 'revoked' })
+                            }
+                            className="h-8 px-3 rounded-lg bg-[#FCE4EC] text-[#D32F2F] text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <UserX className="w-3.5 h-3.5" />
+                            Revoke Access
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
-            </div>
+            )}
+          </div>
 
+          {/* Collapsible Email Invite Option */}
+          <div className="app-card overflow-hidden">
             <button
-              type="submit"
-              disabled={creatingInvite}
-              className="min-h-[48px] px-6 rounded-xl bg-[#6A1B9A] text-white font-semibold hover:bg-[#53147A]"
+              type="button"
+              onClick={() => setShowEmailInvite((v) => !v)}
+              className="w-full h-11 px-3.5 flex items-center justify-between text-left text-xs font-semibold text-[#626273]"
             >
-              {creatingInvite ? 'Creating Code...' : isDemo ? 'Create Demo Invite Code' : 'Generate Invite Code'}
+              <span className="inline-flex items-center gap-1.5">
+                <UserPlus className="w-4 h-4 text-[#7C4DAD]" />
+                Create CARE code by email
+              </span>
+              {showEmailInvite ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </button>
-          </form>
 
-          {/* Pending Invites */}
-          {invitations.filter((i) => i.status === 'pending').length > 0 && (
-            <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6">
-              <h2 className="font-display text-lg font-bold text-[#1F1B24] mb-3">
-                Pending Invitations
-              </h2>
-              <div className="divide-y divide-[#E5DFEC]">
-                {invitations
-                  .filter((i) => i.status === 'pending')
-                  .map((inv) => (
-                    <div key={inv.invitationId} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="font-semibold text-[#1F1B24]">
-                          {inv.invitedEmail} · {inv.relationship}
-                        </p>
-                        <p className="font-mono-num text-sm text-[#6A1B9A]">
-                          Code: {inv.invitationId}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => copyCode(inv.invitationId)}
-                          className="min-h-[40px] px-3 rounded-lg border border-[#E5DFEC] text-xs font-semibold"
-                        >
-                          Copy
-                        </button>
-                        {onRevokeInvite && (
-                          <button
-                            type="button"
-                            onClick={() => onRevokeInvite(inv.invitationId)}
-                            className="min-h-[40px] px-3 rounded-lg text-xs font-semibold text-[#D32F2F] border border-[#D32F2F]/30"
-                          >
-                            Cancel
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          )}
-
-          {/* Connected Family */}
-          <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6">
-            <h2 className="font-display text-lg font-bold text-[#1F1B24] mb-3">
-              Connected Family Members
-            </h2>
-            {activeConnections.length === 0 ? (
-              <p className="text-sm text-[#5B5366]">
-                No family members connected yet. Nobody can see your records until you invite them.
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {activeConnections.map((conn) => (
-                  <div
-                    key={conn.connectionId}
-                    className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC] space-y-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="font-display font-bold text-lg text-[#1F1B24]">
-                          {conn.familyMemberName}{' '}
-                          <span className="text-sm font-normal text-[#5B5366]">
-                            · {conn.relationship} · {conn.accessLevel === 'edit' ? 'Can Update' : 'View Only'}
-                          </span>
-                        </p>
-                        <p className="text-xs text-[#5B5366]">{conn.familyMemberEmail}</p>
-                      </div>
-                      {onUpdateConnection && (
-                        <button
-                          type="button"
-                          onClick={() => onUpdateConnection(conn.connectionId, { status: 'revoked' })}
-                          className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-white border border-[#D32F2F]/40 text-[#D32F2F] text-sm font-semibold hover:bg-[#D32F2F]/5"
-                        >
-                          <UserX className="w-4 h-4" />
-                          Revoke Access
-                        </button>
-                      )}
-                    </div>
-
-                    {onUpdateConnection && (
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        {PERM_LABELS.map((item) => {
-                          const enabled = conn.permissions[item.key];
-                          return (
-                            <button
-                              key={item.key}
-                              type="button"
-                              onClick={() =>
-                                onUpdateConnection(conn.connectionId, {
-                                  permissions: { ...conn.permissions, [item.key]: !enabled },
-                                })
-                              }
-                              className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold border ${
-                                enabled
-                                  ? 'bg-[#E8F5E9] text-[#0B4F46] border-[#00897B]/40'
-                                  : 'bg-white text-[#5B5366] border-[#E5DFEC] line-through'
-                              }`}
-                            >
-                              {item.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+            {showEmailInvite && (
+              <form
+                onSubmit={handleInviteSubmit}
+                className="px-3.5 pb-3.5 pt-2 border-t border-[#EAE6F2] space-y-2.5"
+              >
+                {createdCode && (
+                  <div className="p-2.5 rounded-xl bg-[#DDF5E8] flex items-center justify-between gap-2">
+                    <span className="font-mono-num text-sm font-bold text-[#145A3C]">{createdCode}</span>
+                    <button
+                      type="button"
+                      onClick={() => copyCode(createdCode)}
+                      className="h-8 px-3 rounded-lg bg-white text-[#145A3C] text-xs font-semibold inline-flex items-center gap-1"
+                    >
+                      {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedCode ? 'Copied' : 'Copy'}
+                    </button>
                   </div>
-                ))}
-              </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="email"
+                    required
+                    value={invitedEmail}
+                    onChange={(e) => setInvitedEmail(e.target.value)}
+                    placeholder="relative@gmail.com"
+                    className="col-span-2 h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+                  />
+                  <select
+                    value={relationship}
+                    onChange={(e) => setRelationship(e.target.value)}
+                    className="h-10 px-2 rounded-xl border border-[#EAE6F2] bg-white text-xs font-semibold"
+                  >
+                    {RELATIONSHIPS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAccessLevel('view')}
+                    className={`h-9 rounded-lg border text-xs font-semibold ${
+                      accessLevel === 'view'
+                        ? 'bg-[#7C4DAD] text-white border-[#7C4DAD]'
+                        : 'bg-[#FAFAFC] text-[#292638] border-[#EAE6F2]'
+                    }`}
+                  >
+                    View Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAccessLevel('edit')}
+                    className={`h-9 rounded-lg border text-xs font-semibold ${
+                      accessLevel === 'edit'
+                        ? 'bg-[#7C4DAD] text-white border-[#7C4DAD]'
+                        : 'bg-[#FAFAFC] text-[#292638] border-[#EAE6F2]'
+                    }`}
+                  >
+                    View &amp; Edit
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={creatingInvite}
+                  className="w-full h-10 rounded-xl bg-[#7C4DAD] text-white text-xs font-semibold"
+                >
+                  {creatingInvite ? 'Creating...' : isDemo ? 'Create Demo Code' : 'Generate Code'}
+                </button>
+
+                {invitations.filter((i) => i.status === 'pending').length > 0 && (
+                  <div className="pt-2 border-t border-[#EAE6F2] space-y-1.5">
+                    {invitations
+                      .filter((i) => i.status === 'pending')
+                      .map((inv) => (
+                        <div
+                          key={inv.invitationId}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="truncate font-mono-num">{inv.invitationId}</span>
+                          <div className="flex gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => copyCode(inv.invitationId)}
+                              className="px-2 py-1 rounded-md border border-[#EAE6F2] font-semibold"
+                            >
+                              Copy
+                            </button>
+                            {onRevokeInvite && (
+                              <button
+                                type="button"
+                                onClick={() => onRevokeInvite(inv.invitationId)}
+                                className="px-2 py-1 rounded-md text-[#D32F2F] font-semibold"
+                              >
+                                Cancel
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </form>
             )}
           </div>
         </div>

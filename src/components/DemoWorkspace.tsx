@@ -8,6 +8,8 @@ import type {
   AssistanceRequest,
   DailyCheckin,
   EyeHealthRecord,
+  FamilyAccessRequest,
+  FamilyConnection,
   FamilyInvitation,
   FamilyMessage,
   FamilyPermissions,
@@ -28,6 +30,20 @@ export function DemoWorkspace({ onExitDemo, onStartAuth }: DemoWorkspaceProps) {
   const [personas, setPersonas] = useState<DemoPersona[]>(() => createInitialDemoPersonas());
   const [selectedId, setSelectedId] = useState<string>('demo_rajesh');
   const [role, setRole] = useState<UserRole>('senior');
+  const [demoRequests, setDemoRequests] = useState<FamilyAccessRequest[]>([
+    {
+      requestCode: 'FAM-DEMO-2026',
+      familyMemberUid: 'demo_family_new',
+      familyMemberName: 'Rohan Sharma (Demo Relative)',
+      familyMemberEmail: 'rohan.demo@example.com',
+      relationship: 'Son',
+      requestedAccessLevel: 'view',
+      status: 'pending',
+      expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+  ]);
 
   const activePersona = personas.find((p) => p.id === selectedId) || personas[0];
 
@@ -115,11 +131,84 @@ export function DemoWorkspace({ onExitDemo, onStartAuth }: DemoWorkspaceProps) {
           dataset={activePersona.dataset}
           linkedConnections={allFamilyConnections}
           selectedConnection={activeConnection}
+          familyRequests={demoRequests}
           onSelectConnection={(connId) => {
             const found = personas.find((p) =>
               p.dataset.connections.some((c) => c.connectionId === connId)
             );
             if (found) setSelectedId(found.id);
+          }}
+          onCreateFamilyRequest={async ({ relationship, requestedAccessLevel }) => {
+            const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+            const rand2 = Math.random().toString(36).slice(2, 6).toUpperCase();
+            const created: FamilyAccessRequest = {
+              requestCode: `FAM-${rand}-${rand2}`,
+              familyMemberUid: `demo_fam_${Date.now()}`,
+              familyMemberName:
+                activePersona.dataset.profile?.primaryContactName || 'Demo Family Member',
+              familyMemberEmail: 'family.demo@example.com',
+              relationship,
+              requestedAccessLevel,
+              status: 'pending',
+              expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            };
+            setDemoRequests((prev) => [created, ...prev]);
+            return created;
+          }}
+          onCancelFamilyRequest={async (code) => {
+            setDemoRequests((prev) =>
+              prev.map((r) => (r.requestCode === code ? { ...r, status: 'cancelled' } : r))
+            );
+          }}
+          onLookupFamilyRequest={async (code) => {
+            const clean = code.trim().toUpperCase().replace(/\s+/g, '');
+            const found = demoRequests.find((r) => r.requestCode === clean && r.status === 'pending');
+            if (!found) {
+              throw new Error(
+                'Demo code not found. Try FAM-DEMO-2026 or generate a fresh code in Family View.'
+              );
+            }
+            return found;
+          }}
+          onApproveFamilyRequest={async ({ requestCode, accessLevel, permissions }) => {
+            const clean = requestCode.trim().toUpperCase().replace(/\s+/g, '');
+            const found = demoRequests.find((r) => r.requestCode === clean && r.status === 'pending');
+            if (!found) throw new Error('Demo code not found or already accepted.');
+            const conn: FamilyConnection = {
+              connectionId: `${activePersona.id}_${found.familyMemberUid}`,
+              seniorId: activePersona.id,
+              seniorName: activePersona.label,
+              familyMemberUid: found.familyMemberUid,
+              familyMemberName: found.familyMemberName,
+              familyMemberEmail: found.familyMemberEmail,
+              relationship: found.relationship,
+              accessLevel,
+              permissions,
+              invitationId: clean,
+              status: 'active',
+              consentVersion: '1.0',
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            };
+            setDemoRequests((prev) =>
+              prev.map((r) =>
+                r.requestCode === clean
+                  ? {
+                      ...r,
+                      status: 'accepted',
+                      acceptedBySeniorUid: activePersona.id,
+                      acceptedBySeniorName: activePersona.label,
+                    }
+                  : r
+              )
+            );
+            updateActiveDataset((ds) => ({
+              ...ds,
+              connections: [conn, ...ds.connections.filter((c) => c.connectionId !== conn.connectionId)],
+            }));
+            return conn;
           }}
           onSaveProfile={async (input: Omit<SeniorProfile, 'seniorId' | 'ownerUid' | 'createdAt' | 'updatedAt'>) => {
             updateActiveDataset((ds) => ({

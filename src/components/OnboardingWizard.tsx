@@ -142,10 +142,10 @@ export function OnboardingWizard({
               >
                 <User className="w-7 h-7 text-[#6A1B9A] mb-3" />
                 <p className="font-display font-bold text-lg text-[#1F1B24] mb-1">
-                  Senior Citizen
+                  Senior Citizen (User Portal)
                 </p>
                 <p className="text-sm text-[#5B5366]">
-                  Track my own medicines, health, and invite my family.
+                  Track my health &amp; medicines, and accept my family member&apos;s unique code.
                 </p>
               </button>
 
@@ -154,16 +154,16 @@ export function OnboardingWizard({
                 onClick={() => setRole('family')}
                 className={`p-5 rounded-2xl border-2 text-left transition-colors ${
                   role === 'family'
-                    ? 'border-[#6A1B9A] bg-[#F7F2FC]'
+                    ? 'border-[#00897B] bg-[#E8F5E9]/50'
                     : 'border-[#E5DFEC] bg-white hover:bg-[#FAF9F6]'
                 }`}
               >
                 <HeartHandshake className="w-7 h-7 text-[#00897B] mb-3" />
                 <p className="font-display font-bold text-lg text-[#1F1B24] mb-1">
-                  Family Member
+                  Family Member Portal
                 </p>
                 <p className="text-sm text-[#5B5366]">
-                  Stay connected with my elderly parents with their consent.
+                  Share a unique code with my parent to view their health once they accept.
                 </p>
               </button>
             </div>

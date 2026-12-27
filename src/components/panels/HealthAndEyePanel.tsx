@@ -1,13 +1,19 @@
 import { useMemo, useState } from 'react';
 import {
   Activity,
-  AlertTriangle,
+  ArrowLeft,
   Calendar,
+  CheckCircle2,
   Droplets,
   Eye,
   Footprints,
+  HeartPulse,
+  Info,
+  Moon,
   Plus,
-  X,
+  Scale,
+  Thermometer,
+  Wind,
 } from 'lucide-react';
 import {
   CartesianGrid,
@@ -18,18 +24,34 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { CarePhoto } from '../CarePhoto';
 import type {
   Appointment,
   EyeHealthRecord,
   HealthMeasurement,
   ParameterType,
+  WellnessLog,
 } from '../../types/care';
 
+export type MetricCardId =
+  | 'bp'
+  | 'glucose'
+  | 'pulse'
+  | 'spo2'
+  | 'weight'
+  | 'temperature'
+  | 'sleep'
+  | 'water'
+  | 'activity'
+  | 'steps'
+  | 'eye';
+
 interface HealthAndEyePanelProps {
+  initialMetric?: MetricCardId | null;
+  initialSection?: 'metrics' | 'appointments';
   measurements: HealthMeasurement[];
   eyeRecords: EyeHealthRecord[];
   appointments: Appointment[];
+  wellnessLogs?: WellnessLog[];
   canReadVitals: boolean;
   canReadEye: boolean;
   canReadAppointments: boolean;
@@ -42,35 +64,161 @@ interface HealthAndEyePanelProps {
   onAddEyeRecord: (entry: Omit<EyeHealthRecord, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onAddAppointment: (entry: Omit<Appointment, 'id' | 'seniorId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onUpdateAppointmentStatus: (id: string, status: Appointment['status']) => Promise<void>;
+  onOpenWellness?: () => void;
 }
 
-const PARAM_OPTIONS: Array<{ type: ParameterType; label: string; unit: string }> = [
-  { type: 'blood_pressure', label: 'Blood Pressure', unit: 'mmHg' },
-  { type: 'fasting_glucose', label: 'Fasting Blood Sugar', unit: 'mg/dL' },
-  { type: 'post_meal_glucose', label: 'Post-Meal Blood Sugar', unit: 'mg/dL' },
-  { type: 'random_glucose', label: 'Random Blood Sugar', unit: 'mg/dL' },
-  { type: 'hba1c', label: 'HbA1c', unit: '%' },
-  { type: 'pulse', label: 'Pulse Rate', unit: 'bpm' },
-  { type: 'spo2', label: 'Oxygen (SpO2)', unit: '%' },
-  { type: 'temperature', label: 'Temperature', unit: '°F' },
-  { type: 'weight', label: 'Weight', unit: 'kg' },
-  { type: 'sleep_hours', label: 'Sleep Duration', unit: 'hrs' },
-  { type: 'walking_minutes', label: 'Walking', unit: 'min' },
-  { type: 'water_ml', label: 'Water Intake', unit: 'mL' },
-];
+type DateRangeKey = '7d' | '30d' | '90d' | 'custom';
 
-const RANGE_OPTIONS = [
-  { label: '7D', days: 7 },
-  { label: '30D', days: 30 },
-  { label: '90D', days: 90 },
-  { label: '6M', days: 180 },
-  { label: '1Y', days: 365 },
-];
+const METRIC_META: Record<
+  MetricCardId,
+  {
+    title: string;
+    unit: string;
+    icon: typeof HeartPulse;
+    cardBg: string;
+    iconTone: string;
+    color: string;
+    education: string;
+    defaultType?: ParameterType;
+  }
+> = {
+  bp: {
+    title: 'Blood Pressure',
+    unit: 'mmHg',
+    icon: HeartPulse,
+    cardBg: 'bg-[#FCE4EC]',
+    iconTone: 'bg-white/80 text-[#AD1457]',
+    color: '#AD1457',
+    education:
+      'Sit quietly for 5 minutes with arm at heart level before measuring. Confirm your personal target range with your doctor.',
+    defaultType: 'blood_pressure',
+  },
+  glucose: {
+    title: 'Blood Sugar',
+    unit: 'mg/dL',
+    icon: Droplets,
+    cardBg: 'bg-[#E1F0FF]',
+    iconTone: 'bg-white/80 text-[#1D63B8]',
+    color: '#1D63B8',
+    education:
+      'Tag whether each reading is fasting, post-meal, or random so your doctor can spot patterns clearly.',
+    defaultType: 'fasting_glucose',
+  },
+  pulse: {
+    title: 'Heart Rate',
+    unit: 'bpm',
+    icon: Activity,
+    cardBg: 'bg-[#FFE8D9]',
+    iconTone: 'bg-white/80 text-[#C2541A]',
+    color: '#C2541A',
+    education:
+      'Measure while resting comfortably. Mention unusual racing, slowness, or dizziness to your doctor promptly.',
+    defaultType: 'pulse',
+  },
+  spo2: {
+    title: 'SpO2',
+    unit: '%',
+    icon: Wind,
+    cardBg: 'bg-[#DDF5E8]',
+    iconTone: 'bg-white/80 text-[#147A50]',
+    color: '#147A50',
+    education:
+      'Keep your hand warm and still when using a fingertip oximeter. Seek prompt care if short of breath.',
+    defaultType: 'spo2',
+  },
+  weight: {
+    title: 'Weight',
+    unit: 'kg',
+    icon: Scale,
+    cardBg: 'bg-[#F0E7FA]',
+    iconTone: 'bg-white/80 text-[#7C4DAD]',
+    color: '#7C4DAD',
+    education:
+      'Weigh at a similar time of day on a flat surface. Mention sudden weight changes to your doctor.',
+    defaultType: 'weight',
+  },
+  temperature: {
+    title: 'Temperature',
+    unit: '°F',
+    icon: Thermometer,
+    cardBg: 'bg-[#FFF4CC]',
+    iconTone: 'bg-white/80 text-[#9A6D00]',
+    color: '#B7791F',
+    education:
+      'Record oral or forehead temperature when feeling chills or warmth. Contact your doctor for persistent fever.',
+    defaultType: 'temperature',
+  },
+  sleep: {
+    title: 'Sleep',
+    unit: 'hrs',
+    icon: Moon,
+    cardBg: 'bg-[#F0E7FA]',
+    iconTone: 'bg-white/80 text-[#6A3FA0]',
+    color: '#7C4DAD',
+    education:
+      'Consistent bedtimes support restful sleep. Share ongoing sleep disturbances with your doctor.',
+    defaultType: 'sleep_hours',
+  },
+  water: {
+    title: 'Water Intake',
+    unit: 'ml',
+    icon: Droplets,
+    cardBg: 'bg-[#E1F0FF]',
+    iconTone: 'bg-white/80 text-[#0277BD]',
+    color: '#0277BD',
+    education:
+      'Sip water steadily through the day unless your doctor has advised fluid restrictions.',
+    defaultType: 'water_ml',
+  },
+  activity: {
+    title: 'Walking',
+    unit: 'min',
+    icon: Footprints,
+    cardBg: 'bg-[#DDF5E8]',
+    iconTone: 'bg-white/80 text-[#147A50]',
+    color: '#147A50',
+    education:
+      'Gentle walking supports balance and stamina. Stop immediately if you feel pain or dizziness.',
+    defaultType: 'walking_minutes',
+  },
+  steps: {
+    title: 'Steps',
+    unit: 'steps',
+    icon: Footprints,
+    cardBg: 'bg-[#D9F3F0]',
+    iconTone: 'bg-white/80 text-[#0F766E]',
+    color: '#0F766E',
+    education:
+      'Daily step counts help track gentle mobility trends over weeks without needing strenuous exercise.',
+    defaultType: 'steps',
+  },
+  eye: {
+    title: 'Eye Health',
+    unit: 'records',
+    icon: Eye,
+    cardBg: 'bg-[#E1F0FF]',
+    iconTone: 'bg-white/80 text-[#1D63B8]',
+    color: '#1D63B8',
+    education:
+      'Annual dilated eye check-ups help monitor cataract, glaucoma, and diabetic eye health.',
+  },
+};
+
+function formatDateShort(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
 
 export function HealthAndEyePanel({
+  initialMetric = null,
+  initialSection,
   measurements,
   eyeRecords,
   appointments,
+  wellnessLogs = [],
   canReadVitals,
   canReadEye,
   canReadAppointments,
@@ -83,721 +231,881 @@ export function HealthAndEyePanel({
   onAddEyeRecord,
   onAddAppointment,
   onUpdateAppointmentStatus,
+  onOpenWellness,
 }: HealthAndEyePanelProps) {
-  const defaultTab = canReadVitals ? 'vitals' : canReadEye ? 'eye' : 'appointments';
-  const [tab, setTab] = useState<'vitals' | 'eye' | 'appointments'>(defaultTab);
+  const [section, setSection] = useState<'metrics' | 'appointments'>(
+    initialSection || (canReadVitals || canReadEye ? 'metrics' : 'appointments')
+  );
+  const [selectedMetric, setSelectedMetric] = useState<MetricCardId | null>(initialMetric);
+  const [dateRange, setDateRange] = useState<DateRangeKey>('30d');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
 
-  // Vitals state
-  const [selectedParam, setSelectedParam] = useState<ParameterType>('blood_pressure');
-  const [rangeDays, setRangeDays] = useState(90);
-  const [showVitalForm, setShowVitalForm] = useState(false);
-  const [vitalVal, setVitalVal] = useState('');
-  const [vitalVal2, setVitalVal2] = useState('');
+  const [glucoseSubType, setGlucoseSubType] = useState<
+    'fasting_glucose' | 'post_meal_glucose' | 'random_glucose'
+  >('fasting_glucose');
+  const [val1, setVal1] = useState('');
+  const [val2, setVal2] = useState('');
   const [vitalNotes, setVitalNotes] = useState('');
-  const [savingVital, setSavingVital] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
-  // Eye form state
-  const [showEyeForm, setShowEyeForm] = useState(false);
-  const [lastExamDate, setLastExamDate] = useState('');
-  const [nextExamDate, setNextExamDate] = useState('');
-  const [rightEyeRx, setRightEyeRx] = useState('');
-  const [leftEyeRx, setLeftEyeRx] = useState('');
-  const [iopRight, setIopRight] = useState('');
-  const [iopLeft, setIopLeft] = useState('');
+  const [eyeLastExamDate, setEyeLastExamDate] = useState(new Date().toISOString().slice(0, 10));
+  const [eyeNextExamDate, setEyeNextExamDate] = useState('');
+  const [eyeRightRx, setEyeRightRx] = useState('');
+  const [eyeLeftRx, setEyeLeftRx] = useState('');
   const [eyeDrops, setEyeDrops] = useState('');
   const [eyeNotes, setEyeNotes] = useState('');
 
-  // Appointment form state
   const [showApptForm, setShowApptForm] = useState(false);
-  const [doctorName, setDoctorName] = useState('');
-  const [specialty, setSpecialty] = useState('General Physician');
-  const [clinicName, setClinicName] = useState('');
-  const [appointmentDate, setAppointmentDate] = useState('');
-  const [appointmentTime, setAppointmentTime] = useState('');
-  const [reason, setReason] = useState('');
+  const [apptDoctor, setApptDoctor] = useState('');
+  const [apptSpecialty, setApptSpecialty] = useState('General Physician');
+  const [apptClinic, setApptClinic] = useState('');
+  const [apptDate, setApptDate] = useState(new Date().toISOString().slice(0, 10));
+  const [apptTime, setApptTime] = useState('10:30 AM');
+  const [apptReason, setApptReason] = useState('');
 
-  const activeParamMeta =
-    PARAM_OPTIONS.find((p) => p.type === selectedParam) || PARAM_OPTIONS[0];
+  const filterByDateRange = <T extends { dateStr: string }>(items: T[]): T[] => {
+    const now = Date.now();
+    return items.filter((item) => {
+      const ts = new Date(item.dateStr).getTime();
+      if (Number.isNaN(ts)) return true;
+      if (dateRange === '7d') return now - ts <= 7 * 86400000;
+      if (dateRange === '30d') return now - ts <= 30 * 86400000;
+      if (dateRange === '90d') return now - ts <= 90 * 86400000;
+      if (dateRange === 'custom') {
+        const fromOk = customFrom ? ts >= new Date(customFrom + 'T00:00:00').getTime() : true;
+        const toOk = customTo ? ts <= new Date(customTo + 'T23:59:59').getTime() : true;
+        return fromOk && toOk;
+      }
+      return true;
+    });
+  };
 
-  const filteredMeasurements = useMemo(() => {
-    const cutoff = Date.now() - rangeDays * 24 * 60 * 60 * 1000;
-    return measurements
-      .filter((m) => m.parameterType === selectedParam && new Date(m.measuredAt).getTime() >= cutoff)
-      .sort((a, b) => a.measuredAt.localeCompare(b.measuredAt));
-  }, [measurements, selectedParam, rangeDays]);
+  const getMeasurementsForMetric = (id: MetricCardId): HealthMeasurement[] => {
+    if (id === 'bp') return measurements.filter((m) => m.parameterType === 'blood_pressure');
+    if (id === 'glucose')
+      return measurements.filter((m) =>
+        ['fasting_glucose', 'post_meal_glucose', 'random_glucose'].includes(m.parameterType)
+      );
+    if (id === 'pulse') return measurements.filter((m) => m.parameterType === 'pulse');
+    if (id === 'spo2') return measurements.filter((m) => m.parameterType === 'spo2');
+    if (id === 'weight') return measurements.filter((m) => m.parameterType === 'weight');
+    if (id === 'temperature') return measurements.filter((m) => m.parameterType === 'temperature');
+    if (id === 'steps') return measurements.filter((m) => m.parameterType === 'steps');
+    if (id === 'sleep') return measurements.filter((m) => m.parameterType === 'sleep_hours');
+    if (id === 'activity') return measurements.filter((m) => m.parameterType === 'walking_minutes');
+    if (id === 'water') return measurements.filter((m) => m.parameterType === 'water_ml');
+    return [];
+  };
 
-  const chartData = useMemo(
-    () =>
-      filteredMeasurements.map((m) => ({
-        date: new Date(m.measuredAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
-        value: m.value,
-        secondaryValue: m.secondaryValue,
-      })),
-    [filteredMeasurements]
-  );
+  const sleepLogs = useMemo(() => wellnessLogs.filter((l) => l.logType === 'sleep'), [wellnessLogs]);
+  const activityLogs = useMemo(() => wellnessLogs.filter((l) => l.logType === 'activity'), [wellnessLogs]);
+  const waterLogs = useMemo(() => wellnessLogs.filter((l) => l.logType === 'hydration'), [wellnessLogs]);
+
+  const allCardSummaries: Array<{
+    id: MetricCardId;
+    visible: boolean;
+    latestValue: string;
+    latestUnit: string;
+    latestTime: string;
+  }> = [
+    {
+      id: 'bp',
+      visible: canReadVitals,
+      latestValue: (() => {
+        const m = getMeasurementsForMetric('bp')[0];
+        return m ? `${m.value}/${m.secondaryValue ?? ''}` : '—';
+      })(),
+      latestUnit: getMeasurementsForMetric('bp')[0] ? 'mmHg' : '',
+      latestTime: getMeasurementsForMetric('bp')[0]
+        ? formatDateShort(getMeasurementsForMetric('bp')[0].measuredAt)
+        : 'No reading',
+    },
+    {
+      id: 'glucose',
+      visible: canReadVitals,
+      latestValue: getMeasurementsForMetric('glucose')[0]
+        ? `${getMeasurementsForMetric('glucose')[0].value}`
+        : '—',
+      latestUnit: getMeasurementsForMetric('glucose')[0] ? 'mg/dL' : '',
+      latestTime: getMeasurementsForMetric('glucose')[0]
+        ? formatDateShort(getMeasurementsForMetric('glucose')[0].measuredAt)
+        : 'No reading',
+    },
+    {
+      id: 'pulse',
+      visible: canReadVitals,
+      latestValue: getMeasurementsForMetric('pulse')[0]
+        ? `${getMeasurementsForMetric('pulse')[0].value}`
+        : '—',
+      latestUnit: getMeasurementsForMetric('pulse')[0] ? 'bpm' : '',
+      latestTime: getMeasurementsForMetric('pulse')[0]
+        ? formatDateShort(getMeasurementsForMetric('pulse')[0].measuredAt)
+        : 'No reading',
+    },
+    {
+      id: 'spo2',
+      visible: canReadVitals,
+      latestValue: getMeasurementsForMetric('spo2')[0]
+        ? `${getMeasurementsForMetric('spo2')[0].value}`
+        : '—',
+      latestUnit: getMeasurementsForMetric('spo2')[0] ? '%' : '',
+      latestTime: getMeasurementsForMetric('spo2')[0]
+        ? formatDateShort(getMeasurementsForMetric('spo2')[0].measuredAt)
+        : 'No reading',
+    },
+    {
+      id: 'weight',
+      visible: canReadVitals,
+      latestValue: getMeasurementsForMetric('weight')[0]
+        ? `${getMeasurementsForMetric('weight')[0].value}`
+        : '—',
+      latestUnit: getMeasurementsForMetric('weight')[0] ? 'kg' : '',
+      latestTime: getMeasurementsForMetric('weight')[0]
+        ? formatDateShort(getMeasurementsForMetric('weight')[0].measuredAt)
+        : 'No reading',
+    },
+    {
+      id: 'temperature',
+      visible: canReadVitals,
+      latestValue: getMeasurementsForMetric('temperature')[0]
+        ? `${getMeasurementsForMetric('temperature')[0].value}`
+        : '—',
+      latestUnit: getMeasurementsForMetric('temperature')[0]
+        ? getMeasurementsForMetric('temperature')[0].unit || '°F'
+        : '',
+      latestTime: getMeasurementsForMetric('temperature')[0]
+        ? formatDateShort(getMeasurementsForMetric('temperature')[0].measuredAt)
+        : 'No reading',
+    },
+    {
+      id: 'sleep',
+      visible: canReadVitals,
+      latestValue:
+        sleepLogs[0]?.numericValue != null
+          ? `${sleepLogs[0].numericValue}`
+          : getMeasurementsForMetric('sleep')[0]
+          ? `${getMeasurementsForMetric('sleep')[0].value}`
+          : '—',
+      latestUnit:
+        sleepLogs[0]?.numericValue != null || getMeasurementsForMetric('sleep')[0] ? 'hrs' : '',
+      latestTime: sleepLogs[0]
+        ? sleepLogs[0].dateKey.slice(5)
+        : getMeasurementsForMetric('sleep')[0]
+        ? formatDateShort(getMeasurementsForMetric('sleep')[0].measuredAt)
+        : 'No reading',
+    },
+    {
+      id: 'water',
+      visible: canReadVitals,
+      latestValue:
+        waterLogs[0]?.numericValue != null
+          ? `${waterLogs[0].numericValue}`
+          : getMeasurementsForMetric('water')[0]
+          ? `${getMeasurementsForMetric('water')[0].value}`
+          : '—',
+      latestUnit:
+        waterLogs[0]?.numericValue != null || getMeasurementsForMetric('water')[0] ? 'ml' : '',
+      latestTime: waterLogs[0]
+        ? waterLogs[0].dateKey.slice(5)
+        : getMeasurementsForMetric('water')[0]
+        ? formatDateShort(getMeasurementsForMetric('water')[0].measuredAt)
+        : 'No reading',
+    },
+    {
+      id: 'activity',
+      visible: canReadVitals,
+      latestValue:
+        activityLogs[0]?.numericValue != null
+          ? `${activityLogs[0].numericValue}`
+          : getMeasurementsForMetric('activity')[0]
+          ? `${getMeasurementsForMetric('activity')[0].value}`
+          : '—',
+      latestUnit:
+        activityLogs[0]?.numericValue != null || getMeasurementsForMetric('activity')[0] ? 'min' : '',
+      latestTime: activityLogs[0]
+        ? activityLogs[0].dateKey.slice(5)
+        : getMeasurementsForMetric('activity')[0]
+        ? formatDateShort(getMeasurementsForMetric('activity')[0].measuredAt)
+        : 'No reading',
+    },
+    {
+      id: 'steps',
+      visible: canReadVitals,
+      latestValue: getMeasurementsForMetric('steps')[0]
+        ? `${getMeasurementsForMetric('steps')[0].value.toLocaleString('en-IN')}`
+        : '—',
+      latestUnit: getMeasurementsForMetric('steps')[0] ? 'steps' : '',
+      latestTime: getMeasurementsForMetric('steps')[0]
+        ? formatDateShort(getMeasurementsForMetric('steps')[0].measuredAt)
+        : 'No reading',
+    },
+    {
+      id: 'eye',
+      visible: canReadEye,
+      latestValue: eyeRecords.length > 0 ? `${eyeRecords.length}` : '—',
+      latestUnit: eyeRecords.length > 0 ? 'logs' : '',
+      latestTime: eyeRecords[0] ? eyeRecords[0].lastExamDate : 'No record',
+    },
+  ];
+  const cardSummaries = allCardSummaries.filter((c) => c.visible);
 
   const handleSaveVital = async (e: React.FormEvent) => {
     e.preventDefault();
-    const num1 = Number(vitalVal);
-    if (!Number.isFinite(num1) || num1 <= 0) return;
-    setSavingVital(true);
+    if (!selectedMetric || !val1) return;
+    const meta = METRIC_META[selectedMetric];
+    const pType: ParameterType =
+      selectedMetric === 'glucose' ? glucoseSubType : meta.defaultType || 'blood_pressure';
+    setSaving(true);
+    setSavedMsg(null);
     try {
       await onAddMeasurement({
-        parameterType: selectedParam,
-        value: num1,
-        secondaryValue:
-          selectedParam === 'blood_pressure' && vitalVal2 ? Number(vitalVal2) : undefined,
-        unit: activeParamMeta.unit,
+        parameterType: pType,
+        value: Number(val1),
+        secondaryValue: selectedMetric === 'bp' && val2 ? Number(val2) : undefined,
+        unit: meta.unit,
         measuredAt: new Date().toISOString(),
         notes: vitalNotes.trim() || undefined,
         recordedByUid: currentUid,
         recordedByName: currentName,
       });
-      setVitalVal('');
-      setVitalVal2('');
+      setVal1('');
+      setVal2('');
       setVitalNotes('');
-      setShowVitalForm(false);
+      setShowAddForm(false);
+      setSavedMsg('Recorded ✓');
     } finally {
-      setSavingVital(false);
+      setSaving(false);
     }
-  };
-
-  const handleQuickLog = async (type: ParameterType, value: number, unit: string, label: string) => {
-    await onAddMeasurement({
-      parameterType: type,
-      value,
-      unit,
-      measuredAt: new Date().toISOString(),
-      context: label,
-      recordedByUid: currentUid,
-      recordedByName: currentName,
-    });
   };
 
   const handleSaveEye = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!lastExamDate) return;
-    await onAddEyeRecord({
-      lastExamDate,
-      nextExamDate: nextExamDate || undefined,
-      rightEyeRx: rightEyeRx.trim() || undefined,
-      leftEyeRx: leftEyeRx.trim() || undefined,
-      iopRight: iopRight.trim() || undefined,
-      iopLeft: iopLeft.trim() || undefined,
-      eyeDrops: eyeDrops.trim() || undefined,
-      notes: eyeNotes.trim() || undefined,
-      recordedByUid: currentUid,
-    });
-    setShowEyeForm(false);
-    setLastExamDate('');
-    setNextExamDate('');
-    setRightEyeRx('');
-    setLeftEyeRx('');
-    setEyeDrops('');
-    setEyeNotes('');
+    if (!eyeLastExamDate) return;
+    setSaving(true);
+    setSavedMsg(null);
+    try {
+      await onAddEyeRecord({
+        lastExamDate: eyeLastExamDate,
+        nextExamDate: eyeNextExamDate || undefined,
+        rightEyeRx: eyeRightRx.trim() || undefined,
+        leftEyeRx: eyeLeftRx.trim() || undefined,
+        eyeDrops: eyeDrops.trim() || undefined,
+        notes: eyeNotes.trim() || undefined,
+        recordedByUid: currentUid,
+      });
+      setEyeRightRx('');
+      setEyeLeftRx('');
+      setEyeDrops('');
+      setEyeNotes('');
+      setEyeNextExamDate('');
+      setShowAddForm(false);
+      setSavedMsg('Recorded ✓');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSaveAppt = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!doctorName.trim() || !appointmentDate) return;
-    await onAddAppointment({
-      doctorName: doctorName.trim(),
-      specialty,
-      clinicName: clinicName.trim() || undefined,
-      appointmentDate,
-      appointmentTime: appointmentTime || undefined,
-      reason: reason.trim() || undefined,
-      status: 'Scheduled',
-      recordedByUid: currentUid,
-    });
-    setShowApptForm(false);
-    setDoctorName('');
-    setClinicName('');
-    setAppointmentDate('');
-    setAppointmentTime('');
-    setReason('');
+    if (!apptDoctor.trim()) return;
+    setSaving(true);
+    try {
+      await onAddAppointment({
+        doctorName: apptDoctor.trim(),
+        specialty: apptSpecialty.trim() || 'General Physician',
+        clinicName: apptClinic.trim() || undefined,
+        appointmentDate: apptDate,
+        appointmentTime: apptTime.trim() || undefined,
+        status: 'Scheduled',
+        reason: apptReason.trim() || undefined,
+        recordedByUid: currentUid,
+      });
+      setApptDoctor('');
+      setApptClinic('');
+      setApptReason('');
+      setShowApptForm(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1F1B24]">
-            Health &amp; Eye Care
-          </h1>
-          <p className="text-[#5B5366] text-base">
-            Track vitals, eye check-ups, and doctor visits in one calm place.
-          </p>
+  // METRIC DETAIL VIEW
+  if (section === 'metrics' && selectedMetric) {
+    const meta = METRIC_META[selectedMetric];
+    const Icon = meta.icon;
+    const isEye = selectedMetric === 'eye';
+    const isVital = !isEye;
+    const rawVitals = isVital ? getMeasurementsForMetric(selectedMetric) : [];
+    const filteredVitals = filterByDateRange(
+      rawVitals.map((m) => ({ ...m, dateStr: m.measuredAt }))
+    );
+
+    const matchingWellnessLogs =
+      selectedMetric === 'sleep'
+        ? sleepLogs
+        : selectedMetric === 'activity'
+        ? activityLogs
+        : selectedMetric === 'water'
+        ? waterLogs
+        : [];
+
+    const chartData =
+      filteredVitals.length > 0
+        ? [...filteredVitals].reverse().map((m) => ({
+            date: formatDateShort(m.measuredAt),
+            primary: m.value,
+            secondary: m.secondaryValue,
+          }))
+        : matchingWellnessLogs.length > 0
+        ? filterByDateRange(matchingWellnessLogs.map((l) => ({ ...l, dateStr: l.dateKey })))
+            .reverse()
+            .map((l) => ({ date: l.dateKey.slice(5), primary: l.numericValue || 0 }))
+        : [];
+
+    const latestHeadline = isEye
+      ? `${eyeRecords.length}`
+      : rawVitals[0]
+      ? `${rawVitals[0].value}${rawVitals[0].secondaryValue ? `/${rawVitals[0].secondaryValue}` : ''}`
+      : matchingWellnessLogs[0]?.numericValue != null
+      ? `${matchingWellnessLogs[0].numericValue}`
+      : '—';
+
+    return (
+      <div className="space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedMetric(null);
+              setShowAddForm(false);
+              setSavedMsg(null);
+              setShowInfo(false);
+            }}
+            className="h-9 px-3 rounded-xl bg-white border border-[#EAE6F2] text-xs font-semibold text-[#7C4DAD] inline-flex items-center gap-1.5"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Health
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowInfo((v) => !v)}
+            aria-label="Measurement tip"
+            className="w-9 h-9 rounded-xl bg-[#F0E7FA] text-[#7C4DAD] flex items-center justify-center"
+          >
+            <Info className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* Clean 3-tab segmented switcher */}
-        <div className="inline-flex p-1 bg-[#EDE0F7]/70 rounded-xl gap-1">
-          {canReadVitals && (
-            <button
-              type="button"
-              onClick={() => setTab('vitals')}
-              className={`min-h-[44px] px-4 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                tab === 'vitals' ? 'bg-white text-[#6A1B9A]' : 'text-[#5B5366] hover:text-[#1F1B24]'
-              }`}
-            >
-              <Activity className="w-4 h-4" />
-              Vitals
-            </button>
-          )}
-          {canReadEye && (
-            <button
-              type="button"
-              onClick={() => setTab('eye')}
-              className={`min-h-[44px] px-4 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                tab === 'eye' ? 'bg-white text-[#6A1B9A]' : 'text-[#5B5366] hover:text-[#1F1B24]'
-              }`}
-            >
-              <Eye className="w-4 h-4" />
-              Eye Health
-            </button>
-          )}
-          {canReadAppointments && (
-            <button
-              type="button"
-              onClick={() => setTab('appointments')}
-              className={`min-h-[44px] px-4 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                tab === 'appointments'
-                  ? 'bg-white text-[#6A1B9A]'
-                  : 'text-[#5B5366] hover:text-[#1F1B24]'
-              }`}
-            >
-              <Calendar className="w-4 h-4" />
-              Appointments
-            </button>
-          )}
-        </div>
-      </div>
+        {showInfo && (
+          <div className="p-3 rounded-xl bg-[#F0E7FA]/70 text-xs text-[#292638] leading-relaxed">
+            {meta.education}
+          </div>
+        )}
 
-      {/* TAB 1: VITALS */}
-      {tab === 'vitals' && canReadVitals && (
-        <div className="space-y-5">
-          {canEditVitals && (
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setShowVitalForm((v) => !v)}
-                className="inline-flex items-center gap-2 min-h-[48px] px-5 rounded-xl bg-[#6A1B9A] text-white font-semibold hover:bg-[#53147A]"
-              >
-                {showVitalForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                {showVitalForm ? 'Close Form' : `Log ${activeParamMeta.label}`}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickLog('water_ml', 250, 'mL', 'Quick glass of water')}
-                className="inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl bg-[#E3F2FD] text-[#0D47A1] font-semibold text-sm hover:opacity-90"
-              >
-                <Droplets className="w-4 h-4" />
-                +250 mL Water
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickLog('walking_minutes', 15, 'min', 'Quick walk log')}
-                className="inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl bg-[#E8F5E9] text-[#0B4F46] font-semibold text-sm hover:opacity-90"
-              >
-                <Footprints className="w-4 h-4" />
-                +15 min Walk
-              </button>
+        {/* Latest Measurement Compact Pastel Card */}
+        <div className={`p-3.5 rounded-[14px] flex items-center justify-between gap-3 ${meta.cardBg}`}>
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${meta.iconTone}`}>
+              <Icon className="w-5 h-5" />
             </div>
-          )}
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#292638]/80">{meta.title}</p>
+              <p className="font-mono-num text-[26px] font-bold text-[#292638] leading-tight">
+                {latestHeadline}
+                {latestHeadline !== '—' && (
+                  <span className="text-xs font-semibold text-[#626273] ml-1">{meta.unit}</span>
+                )}
+              </p>
+            </div>
+          </div>
 
-          {showVitalForm && canEditVitals && (
-            <form
-              onSubmit={handleSaveVital}
-              className="bg-white border border-[#6A1B9A]/40 rounded-2xl p-6 space-y-4"
+          {((isVital && canEditVitals) || (isEye && canEditEye)) && (
+            <button
+              type="button"
+              onClick={() => setShowAddForm((v) => !v)}
+              className="h-10 px-3.5 rounded-xl bg-[#7C4DAD] text-white font-semibold text-xs inline-flex items-center gap-1.5 shrink-0"
             >
-              <div className="grid sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-[#1F1B24] mb-1">Parameter</label>
-                  <select
-                    value={selectedParam}
-                    onChange={(e) => setSelectedParam(e.target.value as ParameterType)}
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC] bg-white"
-                  >
-                    {PARAM_OPTIONS.map((p) => (
-                      <option key={p.type} value={p.type}>
-                        {p.label} ({p.unit})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <Plus className="w-4 h-4" />
+              {showAddForm ? 'Close' : 'Add'}
+            </button>
+          )}
+        </div>
 
+        {savedMsg && (
+          <div className="p-2.5 rounded-xl bg-[#DDF5E8] text-[#145A3C] text-xs font-semibold flex items-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4" />
+            {savedMsg}
+          </div>
+        )}
+
+        {/* Add Vital Form */}
+        {showAddForm && isVital && canEditVitals && (
+          <form onSubmit={handleSaveVital} className="app-card p-3.5 space-y-3">
+            {selectedMetric === 'glucose' && (
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { k: 'fasting_glucose' as const, label: 'Fasting' },
+                  { k: 'post_meal_glucose' as const, label: 'Post-Meal' },
+                  { k: 'random_glucose' as const, label: 'Random' },
+                ].map((opt) => (
+                  <button
+                    key={opt.k}
+                    type="button"
+                    onClick={() => setGlucoseSubType(opt.k)}
+                    className={`h-9 rounded-lg text-xs font-semibold border ${
+                      glucoseSubType === opt.k
+                        ? 'bg-[#7C4DAD] text-white border-[#7C4DAD]'
+                        : 'bg-[#FAFAFC] text-[#292638] border-[#EAE6F2]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className={selectedMetric === 'bp' ? '' : 'col-span-2'}>
+                <label className="block text-xs font-semibold text-[#626273] mb-1">
+                  {selectedMetric === 'bp' ? 'Systolic' : `Value (${meta.unit})`}
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  required
+                  value={val1}
+                  onChange={(e) => setVal1(e.target.value)}
+                  placeholder={selectedMetric === 'bp' ? '128' : selectedMetric === 'steps' ? '3200' : 'Enter value'}
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#EAE6F2] font-mono-num text-base"
+                />
+              </div>
+              {selectedMetric === 'bp' && (
                 <div>
-                  <label className="block text-sm font-medium text-[#1F1B24] mb-1">
-                    {selectedParam === 'blood_pressure' ? 'Systolic (Top)' : `Value (${activeParamMeta.unit})`}
-                  </label>
+                  <label className="block text-xs font-semibold text-[#626273] mb-1">Diastolic</label>
                   <input
                     type="number"
-                    step="0.1"
+                    inputMode="decimal"
+                    step="any"
                     required
-                    value={vitalVal}
-                    onChange={(e) => setVitalVal(e.target.value)}
-                    placeholder={selectedParam === 'blood_pressure' ? '125' : 'Enter number'}
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC] font-mono-num"
+                    value={val2}
+                    onChange={(e) => setVal2(e.target.value)}
+                    placeholder="82"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#EAE6F2] font-mono-num text-base"
                   />
                 </div>
+              )}
+            </div>
 
-                {selectedParam === 'blood_pressure' ? (
-                  <div>
-                    <label className="block text-sm font-medium text-[#1F1B24] mb-1">
-                      Diastolic (Bottom)
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      value={vitalVal2}
-                      onChange={(e) => setVitalVal2(e.target.value)}
-                      placeholder="80"
-                      className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC] font-mono-num"
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-sm font-medium text-[#1F1B24] mb-1">Notes (Optional)</label>
-                    <input
-                      type="text"
-                      value={vitalNotes}
-                      onChange={(e) => setVitalNotes(e.target.value)}
-                      placeholder="e.g. Before breakfast"
-                      className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                    />
-                  </div>
-                )}
-              </div>
+            <input
+              type="text"
+              value={vitalNotes}
+              onChange={(e) => setVitalNotes(e.target.value)}
+              placeholder="Short note (optional)"
+              className="w-full h-10 px-3.5 rounded-xl border border-[#EAE6F2] text-xs"
+            />
 
-              <button
-                type="submit"
-                disabled={savingVital}
-                className="min-h-[48px] px-6 rounded-xl bg-[#6A1B9A] text-white font-semibold hover:bg-[#53147A]"
-              >
-                {savingVital ? 'Saving...' : 'Save Reading'}
-              </button>
-            </form>
-          )}
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full h-10 rounded-xl bg-[#7C4DAD] text-white font-semibold text-sm"
+            >
+              {saving ? 'Saving...' : 'Save Reading'}
+            </button>
+          </form>
+        )}
 
-          {/* Parameter + Range Controls & Chart */}
-          <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
-              <div className="flex flex-wrap items-center gap-2">
-                {PARAM_OPTIONS.slice(0, 6).map((p) => (
+        {/* Add Eye Record Form */}
+        {showAddForm && isEye && canEditEye && (
+          <form onSubmit={handleSaveEye} className="app-card p-3.5 space-y-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="date"
+                required
+                value={eyeLastExamDate}
+                onChange={(e) => setEyeLastExamDate(e.target.value)}
+                className="h-10 px-3 rounded-xl border border-[#EAE6F2] font-mono-num text-xs"
+              />
+              <input
+                type="date"
+                value={eyeNextExamDate}
+                onChange={(e) => setEyeNextExamDate(e.target.value)}
+                className="h-10 px-3 rounded-xl border border-[#EAE6F2] font-mono-num text-xs"
+              />
+              <input
+                type="text"
+                value={eyeRightRx}
+                onChange={(e) => setEyeRightRx(e.target.value)}
+                placeholder="Right Rx"
+                className="h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+              />
+              <input
+                type="text"
+                value={eyeLeftRx}
+                onChange={(e) => setEyeLeftRx(e.target.value)}
+                placeholder="Left Rx"
+                className="h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+              />
+            </div>
+            <input
+              type="text"
+              value={eyeDrops}
+              onChange={(e) => setEyeDrops(e.target.value)}
+              placeholder="Eye drops (optional)"
+              className="w-full h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+            />
+            <input
+              type="text"
+              value={eyeNotes}
+              onChange={(e) => setEyeNotes(e.target.value)}
+              placeholder="Notes (optional)"
+              className="w-full h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+            />
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full h-10 rounded-xl bg-[#7C4DAD] text-white font-semibold text-xs"
+            >
+              {saving ? 'Saving...' : 'Save Eye Record'}
+            </button>
+          </form>
+        )}
+
+        {/* Trend Graph */}
+        {!isEye && (
+          <div className="app-card p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-[15px] font-semibold text-[#292638]">Trend</h2>
+              <div className="inline-flex p-0.5 rounded-lg bg-[#FAFAFC] border border-[#EAE6F2] gap-0.5">
+                {(['7d', '30d', '90d', 'custom'] as DateRangeKey[]).map((range) => (
                   <button
-                    key={p.type}
+                    key={range}
                     type="button"
-                    onClick={() => setSelectedParam(p.type)}
-                    className={`min-h-[40px] px-3.5 rounded-xl text-sm font-semibold border transition-colors ${
-                      selectedParam === p.type
-                        ? 'bg-[#6A1B9A] text-white border-[#6A1B9A]'
-                        : 'bg-[#FAF9F6] text-[#1F1B24] border-[#E5DFEC]'
+                    onClick={() => setDateRange(range)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-semibold uppercase ${
+                      dateRange === range ? 'bg-[#7C4DAD] text-white' : 'text-[#626273]'
                     }`}
                   >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-1 bg-[#FAF9F6] border border-[#E5DFEC] rounded-xl p-1">
-                {RANGE_OPTIONS.map((r) => (
-                  <button
-                    key={r.label}
-                    type="button"
-                    onClick={() => setRangeDays(r.days)}
-                    className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold ${
-                      rangeDays === r.days ? 'bg-[#6A1B9A] text-white' : 'text-[#5B5366]'
-                    }`}
-                  >
-                    {r.label}
+                    {range}
                   </button>
                 ))}
               </div>
             </div>
 
-            {chartData.length === 0 ? (
-              <div className="py-12 text-center text-[#5B5366]">
-                <p className="font-medium text-[#1F1B24] mb-1">
-                  No {activeParamMeta.label.toLowerCase()} readings recorded in this period.
-                </p>
-                <p className="text-sm">Missing readings are shown as unavailable, never assumed normal.</p>
+            {dateRange === 'custom' && (
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  value={customFrom}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                  className="h-9 px-2.5 rounded-lg border border-[#EAE6F2] font-mono-num text-xs"
+                />
+                <input
+                  type="date"
+                  value={customTo}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                  className="h-9 px-2.5 rounded-lg border border-[#EAE6F2] font-mono-num text-xs"
+                />
+              </div>
+            )}
+
+            {chartData.length < 2 ? (
+              <div className="py-8 text-center text-xs text-[#626273] bg-[#FAFAFC] rounded-xl">
+                Add at least 2 readings to view trend.
               </div>
             ) : (
-              <div className="h-64 w-full">
+              <div className="h-48 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E5DFEC" />
-                    <XAxis dataKey="date" stroke="#5B5366" fontSize={12} />
-                    <YAxis stroke="#5B5366" fontSize={12} />
+                  <LineChart data={chartData} margin={{ top: 6, right: 8, left: -18, bottom: 2 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#EFEBF7" />
+                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#626273' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#626273' }} />
                     <Tooltip />
                     <Line
                       type="monotone"
-                      dataKey="value"
-                      name={selectedParam === 'blood_pressure' ? 'Systolic' : activeParamMeta.label}
-                      stroke="#6A1B9A"
+                      dataKey="primary"
+                      name={selectedMetric === 'bp' ? 'Systolic' : meta.title}
+                      stroke={meta.color}
                       strokeWidth={2.5}
-                      dot={{ r: 4 }}
+                      dot={{ r: 3.5 }}
                     />
-                    {selectedParam === 'blood_pressure' && (
+                    {selectedMetric === 'bp' && (
                       <Line
                         type="monotone"
-                        dataKey="secondaryValue"
+                        dataKey="secondary"
                         name="Diastolic"
-                        stroke="#00897B"
-                        strokeWidth={2.5}
-                        dot={{ r: 4 }}
+                        stroke="#147A50"
+                        strokeWidth={2}
+                        dot={{ r: 3 }}
                       />
                     )}
                   </LineChart>
                 </ResponsiveContainer>
               </div>
             )}
+          </div>
+        )}
 
-            <p className="text-xs text-[#5B5366] mt-4">
-              Recorded readings are for tracking only—always review targets with your doctor.
-            </p>
+        {/* History List */}
+        <div className="app-card p-3.5 space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-[15px] font-semibold text-[#292638]">History</h2>
+            {['sleep', 'water', 'activity'].includes(selectedMetric) && onOpenWellness && (
+              <button
+                type="button"
+                onClick={onOpenWellness}
+                className="text-xs font-semibold text-[#7C4DAD]"
+              >
+                Wellness Log →
+              </button>
+            )}
           </div>
 
-          {/* Recent Readings Table */}
-          <div className="bg-white border border-[#E5DFEC] rounded-2xl p-6">
-            <h2 className="font-display text-lg font-bold text-[#1F1B24] mb-4">Recent Readings</h2>
-            {measurements.length === 0 ? (
-              <p className="text-sm text-[#5B5366]">Not recorded yet.</p>
+          {!isEye ? (
+            filteredVitals.length === 0 && matchingWellnessLogs.length === 0 ? (
+              <p className="text-xs text-[#626273] py-2">No readings yet.</p>
             ) : (
-              <div className="divide-y divide-[#E5DFEC]">
-                {measurements.slice(0, 8).map((m) => (
-                  <div key={m.id} className="py-3 flex items-center justify-between gap-4">
+              <div className="divide-y divide-[#EAE6F2]">
+                {filteredVitals.slice(0, 12).map((m) => (
+                  <div key={m.id} className="py-2 flex items-center justify-between gap-2">
                     <div>
-                      <p className="font-semibold text-[#1F1B24]">
-                        {PARAM_OPTIONS.find((p) => p.type === m.parameterType)?.label || m.parameterType}
+                      <p className="font-mono-num text-base font-bold text-[#292638]">
+                        {m.value}
+                        {m.secondaryValue ? `/${m.secondaryValue}` : ''}{' '}
+                        <span className="text-[11px] font-medium text-[#626273]">{m.unit}</span>
                       </p>
-                      <p className="text-xs text-[#5B5366]">
-                        {new Date(m.measuredAt).toLocaleString('en-IN', {
-                          day: 'numeric',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}{' '}
-                        · By {m.recordedByName}
+                      {m.notes && <p className="text-[11px] text-[#626273]">{m.notes}</p>}
+                    </div>
+                    <span className="text-[11px] font-mono-num text-[#626273]">
+                      {formatDateShort(m.measuredAt)}
+                    </span>
+                  </div>
+                ))}
+                {matchingWellnessLogs.slice(0, 10).map((l) => (
+                  <div key={l.id} className="py-2 flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-[#292638]">
+                        {l.title} · <span className="font-mono-num">{l.numericValue} {l.unit}</span>
                       </p>
                     </div>
-                    <p className="font-mono-num text-base font-bold text-[#6A1B9A]">
-                      {m.secondaryValue !== undefined ? `${m.value}/${m.secondaryValue}` : m.value}{' '}
-                      <span className="text-xs font-normal text-[#5B5366]">{m.unit}</span>
-                    </p>
+                    <span className="text-[11px] font-mono-num text-[#626273]">{l.dateKey.slice(5)}</span>
                   </div>
                 ))}
               </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: EYE HEALTH */}
-      {tab === 'eye' && canReadEye && (
-        <div className="space-y-5">
-          <div className="bg-white border border-[#E5DFEC] rounded-2xl overflow-hidden grid md:grid-cols-12 items-stretch">
-            <div className="md:col-span-5">
-              <CarePhoto photoKey="eyeHealthBanner" className="h-48 md:h-full" />
-            </div>
-            <div className="md:col-span-7 p-6 flex flex-col justify-center">
-              <p className="text-sm font-semibold text-[#00897B] mb-1">
-                Ophthalmology Care · Guided by Dr. Manju T. Lalwani
-              </p>
-              <h2 className="font-display text-2xl font-bold text-[#1F1B24] mb-2">
-                Eye Health &amp; Spectacle Tracker
-              </h2>
-              <p className="text-sm text-[#5B5366] mb-4">
-                Keep eye check-up dates, spectacle numbers, eye pressure, and drops neatly organized.
-              </p>
-              {canEditEye && (
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setShowEyeForm((v) => !v)}
-                    className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-[#6A1B9A] text-white text-sm font-semibold hover:bg-[#53147A]"
-                  >
-                    {showEyeForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                    {showEyeForm ? 'Close' : 'Add Eye Exam Record'}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {showEyeForm && canEditEye && (
-            <form
-              onSubmit={handleSaveEye}
-              className="bg-white border border-[#6A1B9A]/40 rounded-2xl p-6 space-y-4"
-            >
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Last Eye Exam Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={lastExamDate}
-                    onChange={(e) => setLastExamDate(e.target.value)}
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Next Recommended Exam</label>
-                  <input
-                    type="date"
-                    value={nextExamDate}
-                    onChange={(e) => setNextExamDate(e.target.value)}
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Right Eye Spectacle Rx</label>
-                  <input
-                    type="text"
-                    value={rightEyeRx}
-                    onChange={(e) => setRightEyeRx(e.target.value)}
-                    placeholder="e.g. -1.25 DS / +2.00 Add"
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Left Eye Spectacle Rx</label>
-                  <input
-                    type="text"
-                    value={leftEyeRx}
-                    onChange={(e) => setLeftEyeRx(e.target.value)}
-                    placeholder="e.g. -1.50 DS / +2.00 Add"
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Eye Pressure (IOP Right / Left)</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={iopRight}
-                      onChange={(e) => setIopRight(e.target.value)}
-                      placeholder="R: 15 mmHg"
-                      className="min-h-[48px] px-3 rounded-xl border border-[#E5DFEC]"
-                    />
-                    <input
-                      type="text"
-                      value={iopLeft}
-                      onChange={(e) => setIopLeft(e.target.value)}
-                      placeholder="L: 16 mmHg"
-                      className="min-h-[48px] px-3 rounded-xl border border-[#E5DFEC]"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Prescribed Eye Drops</label>
-                  <input
-                    type="text"
-                    value={eyeDrops}
-                    onChange={(e) => setEyeDrops(e.target.value)}
-                    placeholder="e.g. Lubricating drops twice daily"
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="min-h-[48px] px-6 rounded-xl bg-[#6A1B9A] text-white font-semibold"
-              >
-                Save Eye Record
-              </button>
-            </form>
-          )}
-
-          {eyeRecords.length === 0 ? (
-            <div className="bg-white border border-[#E5DFEC] rounded-2xl p-8 text-center text-[#5B5366]">
-              No eye exam records saved yet.
-            </div>
+            )
+          ) : eyeRecords.length === 0 ? (
+            <p className="text-xs text-[#626273] py-2">No eye records yet.</p>
           ) : (
-            <div className="grid md:grid-cols-2 gap-5">
+            <div className="space-y-2">
               {eyeRecords.map((rec) => (
-                <div key={rec.id} className="bg-white border border-[#E5DFEC] rounded-2xl p-6 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <p className="font-display font-bold text-lg text-[#1F1B24]">Eye Check-Up</p>
-                    <span className="font-mono-num text-sm text-[#6A1B9A]">{rec.lastExamDate}</span>
+                <div key={rec.id} className="p-3 rounded-xl bg-[#FAFAFC] border border-[#EAE6F2] space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#1D63B8]">Eye Check</span>
+                    <span className="font-mono-num text-[#626273]">{rec.lastExamDate}</span>
                   </div>
-                  {rec.nextExamDate && (
-                    <p className="text-sm text-[#00897B] font-medium">
-                      Next follow-up: <span className="font-mono-num">{rec.nextExamDate}</span>
+                  {(rec.rightEyeRx || rec.leftEyeRx) && (
+                    <p className="font-mono-num text-xs font-bold text-[#292638]">
+                      R: {rec.rightEyeRx || '—'} · L: {rec.leftEyeRx || '—'}
                     </p>
                   )}
-                  <div className="grid grid-cols-2 gap-3 pt-2 text-sm">
-                    <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC]">
-                      <p className="text-xs text-[#5B5366]">Right Eye Rx</p>
-                      <p className="font-mono-num font-semibold text-[#1F1B24]">{rec.rightEyeRx || '—'}</p>
-                    </div>
-                    <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#E5DFEC]">
-                      <p className="text-xs text-[#5B5366]">Left Eye Rx</p>
-                      <p className="font-mono-num font-semibold text-[#1F1B24]">{rec.leftEyeRx || '—'}</p>
-                    </div>
-                  </div>
-                  {(rec.iopRight || rec.iopLeft) && (
-                    <p className="text-sm text-[#5B5366]">
-                      Eye Pressure: R {rec.iopRight || '—'} · L {rec.iopLeft || '—'}
-                    </p>
-                  )}
-                  {rec.eyeDrops && (
-                    <p className="text-sm text-[#1F1B24]">
-                      <span className="font-semibold">Drops:</span> {rec.eyeDrops}
-                    </p>
-                  )}
+                  {rec.eyeDrops && <p className="text-xs text-[#292638]">Drops: {rec.eyeDrops}</p>}
+                  {rec.notes && <p className="text-xs text-[#626273]">{rec.notes}</p>}
                 </div>
               ))}
             </div>
           )}
-
-          <div className="p-4 rounded-2xl bg-[#D32F2F]/10 border border-[#D32F2F]/25 flex items-start gap-3 text-sm text-[#8E1C1C]">
-            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-            <span>
-              <strong>Urgent Eye Care:</strong> Seek immediate eye specialist attention for sudden vision loss, flashes of light, severe eye pain, or any eye injury.
-            </span>
-          </div>
         </div>
-      )}
+      </div>
+    );
+  }
 
-      {/* TAB 3: APPOINTMENTS */}
-      {tab === 'appointments' && canReadAppointments && (
-        <div className="space-y-5">
+  // MAIN COMPACT PASTEL HEALTH GRID + APPOINTMENTS
+  return (
+    <div className="space-y-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="font-display text-[20px] font-bold text-[#292638]">Health</h1>
+        {canReadAppointments && (
+          <div className="inline-flex p-0.5 rounded-xl bg-[#F0E7FA] gap-0.5">
+            <button
+              type="button"
+              onClick={() => setSection('metrics')}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold ${
+                section === 'metrics' ? 'bg-white text-[#7C4DAD] shadow-2xs' : 'text-[#626273]'
+              }`}
+            >
+              Metrics
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('appointments')}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold ${
+                section === 'appointments' ? 'bg-white text-[#7C4DAD] shadow-2xs' : 'text-[#626273]'
+              }`}
+            >
+              Visits ({appointments.filter((a) => a.status === 'Scheduled').length})
+            </button>
+          </div>
+        )}
+      </div>
+
+      {section === 'metrics' ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {cardSummaries.map((card) => {
+            const meta = METRIC_META[card.id];
+            const Icon = meta.icon;
+            const empty = card.latestValue === '—';
+            return (
+              <button
+                key={card.id}
+                type="button"
+                onClick={() => setSelectedMetric(card.id)}
+                className={`min-h-[98px] p-3 rounded-[14px] text-left flex flex-col justify-between transition-transform active:scale-[0.98] ${meta.cardBg}`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className={`w-8 h-8 rounded-lg flex items-center justify-center ${meta.iconTone}`}>
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#7C4DAD]">Open</span>
+                </div>
+                <div className="mt-2">
+                  <p className="text-[12px] font-semibold text-[#292638]/80 truncate">{meta.title}</p>
+                  <p className="font-mono-num text-[22px] font-bold text-[#292638] leading-tight mt-0.5">
+                    {card.latestValue}
+                    {!empty && card.latestUnit && (
+                      <span className="text-[11px] font-semibold text-[#626273] ml-1">
+                        {card.latestUnit}
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[11px] text-[#626273] truncate">{card.latestTime}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="space-y-3">
           {canEditAppointments && (
             <button
               type="button"
               onClick={() => setShowApptForm((v) => !v)}
-              className="inline-flex items-center gap-2 min-h-[48px] px-5 rounded-xl bg-[#6A1B9A] text-white font-semibold hover:bg-[#53147A]"
+              className="h-10 px-4 rounded-xl bg-[#7C4DAD] text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
-              {showApptForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              {showApptForm ? 'Close' : 'Add Appointment'}
+              <Plus className="w-4 h-4" />
+              {showApptForm ? 'Close' : 'Add Visit'}
             </button>
           )}
 
           {showApptForm && canEditAppointments && (
-            <form
-              onSubmit={handleSaveAppt}
-              className="bg-white border border-[#6A1B9A]/40 rounded-2xl p-6 space-y-4"
-            >
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Doctor Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={doctorName}
-                    onChange={(e) => setDoctorName(e.target.value)}
-                    placeholder="Dr. Name"
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Specialty</label>
-                  <select
-                    value={specialty}
-                    onChange={(e) => setSpecialty(e.target.value)}
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC] bg-white"
-                  >
-                    {[
-                      'General Physician',
-                      'Ophthalmologist',
-                      'Cardiologist',
-                      'Diabetologist',
-                      'Orthopaedic Specialist',
-                      'Dentist',
-                      'Diagnostic Centre',
-                      'Other',
-                    ].map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={appointmentDate}
-                    onChange={(e) => setAppointmentDate(e.target.value)}
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Time (Optional)</label>
-                  <input
-                    type="text"
-                    value={appointmentTime}
-                    onChange={(e) => setAppointmentTime(e.target.value)}
-                    placeholder="e.g. 10:30 AM"
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Clinic / Hospital</label>
-                  <input
-                    type="text"
-                    value={clinicName}
-                    onChange={(e) => setClinicName(e.target.value)}
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Reason for Visit</label>
-                  <input
-                    type="text"
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5DFEC]"
-                  />
-                </div>
+            <form onSubmit={handleSaveAppt} className="app-card p-3.5 space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={apptDoctor}
+                  onChange={(e) => setApptDoctor(e.target.value)}
+                  placeholder="Doctor name"
+                  className="h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+                />
+                <input
+                  type="text"
+                  value={apptSpecialty}
+                  onChange={(e) => setApptSpecialty(e.target.value)}
+                  placeholder="Specialty"
+                  className="h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+                />
+                <input
+                  type="date"
+                  required
+                  value={apptDate}
+                  onChange={(e) => setApptDate(e.target.value)}
+                  className="h-10 px-3 rounded-xl border border-[#EAE6F2] font-mono-num text-xs"
+                />
+                <input
+                  type="text"
+                  value={apptTime}
+                  onChange={(e) => setApptTime(e.target.value)}
+                  placeholder="10:30 AM"
+                  className="h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+                />
               </div>
+              <input
+                type="text"
+                value={apptClinic}
+                onChange={(e) => setApptClinic(e.target.value)}
+                placeholder="Clinic / Hospital (optional)"
+                className="w-full h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+              />
+              <input
+                type="text"
+                value={apptReason}
+                onChange={(e) => setApptReason(e.target.value)}
+                placeholder="Notes (optional)"
+                className="w-full h-10 px-3 rounded-xl border border-[#EAE6F2] text-xs"
+              />
               <button
                 type="submit"
-                className="min-h-[48px] px-6 rounded-xl bg-[#6A1B9A] text-white font-semibold"
+                disabled={saving}
+                className="w-full h-10 rounded-xl bg-[#7C4DAD] text-white text-xs font-semibold"
               >
-                Save Appointment
+                {saving ? 'Saving...' : 'Save Visit'}
               </button>
             </form>
           )}
 
           {appointments.length === 0 ? (
-            <div className="bg-white border border-[#E5DFEC] rounded-2xl p-8 text-center text-[#5B5366]">
-              No appointments added yet.
+            <div className="app-card p-6 text-center space-y-1">
+              <Calendar className="w-7 h-7 text-[#7C4DAD] mx-auto" />
+              <p className="text-sm font-bold text-[#292638]">No visits scheduled</p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {appointments.map((appt) => (
                 <div
                   key={appt.id}
-                  className="bg-white border border-[#E5DFEC] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4"
+                  className="app-card p-3 flex items-center justify-between gap-2.5"
                 >
-                  <div>
-                    <p className="font-display font-bold text-lg text-[#1F1B24]">
-                      {appt.doctorName}{' '}
-                      <span className="text-sm font-normal text-[#5B5366]">· {appt.specialty}</span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                          appt.status === 'Scheduled'
+                            ? 'bg-[#E1F0FF] text-[#1D63B8]'
+                            : appt.status === 'Completed'
+                            ? 'bg-[#DDF5E8] text-[#145A3C]'
+                            : 'bg-[#F4F3F8] text-[#626273]'
+                        }`}
+                      >
+                        {appt.status}
+                      </span>
+                      <span className="text-[11px] font-mono-num text-[#626273]">
+                        {appt.appointmentDate}
+                        {appt.appointmentTime ? ` · ${appt.appointmentTime}` : ''}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-[#292638] truncate mt-0.5">
+                      {appt.doctorName}
                     </p>
-                    <p className="text-sm text-[#5B5366]">
-                      <span className="font-mono-num">{appt.appointmentDate}</span>
-                      {appt.appointmentTime ? ` at ${appt.appointmentTime}` : ''}
+                    <p className="text-xs text-[#626273] truncate">
+                      {appt.specialty}
                       {appt.clinicName ? ` · ${appt.clinicName}` : ''}
                     </p>
-                    {appt.reason && <p className="text-sm text-[#1F1B24] mt-1">{appt.reason}</p>}
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-[#6A1B9A]">{appt.status}</span>
-                    {canEditAppointments && appt.status === 'Scheduled' && (
-                      <button
-                        type="button"
-                        onClick={() => onUpdateAppointmentStatus(appt.id, 'Completed')}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-[#E8F5E9] text-[#0B4F46] text-xs font-semibold"
-                      >
-                        Mark Done
-                      </button>
-                    )}
-                  </div>
+                  {canEditAppointments && appt.status === 'Scheduled' && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdateAppointmentStatus(appt.id, 'Completed')}
+                      className="h-8 px-2.5 rounded-lg bg-[#DDF5E8] text-[#145A3C] text-xs font-semibold shrink-0"
+                    >
+                      Done ✓
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
